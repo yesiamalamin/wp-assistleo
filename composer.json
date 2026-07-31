@@ -1,0 +1,24 @@
+{
+    "name": "your-username/my-chatgpt-plugin",
+    "description": "Integrates ChatGPT API for various functionalities in WordPress.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "require": {
+        "php": ">=7.4",
+        "openai-php/client": "^0.6",
+        "phpoffice/phpword": "dev-master",
+        "smalot/pdfparser": "^2.1",
+        "symfony/http-client": "^7.3",
+        "nyholm/psr7": "^1.8"
+    },
+    "autoload": {
+        "psr-4": {
+            "MyChatGPTPlugin\\": "includes/"
+        }
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
+}

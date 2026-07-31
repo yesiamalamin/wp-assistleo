@@ -1,0 +1,516 @@
+/* ============================================================
+   WP AssistLEO — admin panel styles.
+   EVERYTHING in this file is scoped under .leorickey-plugin-page
+   (present on the wrapper <div> of all 3 of this plugin's admin
+   pages) or a more specific wrapper nested inside it. Nothing here
+   targets a bare WordPress core class/tag, so it can never change
+   the look of any other admin screen or plugin.
+   ============================================================ */
+
+.leorickey-plugin-page {
+    padding: 16px 20px 40px;
+    max-width: 1200px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.leorickey-plugin-page * { box-sizing: border-box; }
+.leorickey-plugin-page h1 {
+    font-size: 22px;
+    font-weight: 700;
+    color: #111827;
+    margin-bottom: 20px;
+}
+.leorickey-plugin-page .leorickey-version-badge {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 600;
+    color: #4f46e5;
+    background: #f5f5ff;
+    border: 1px solid #e0e0ff;
+    border-radius: 20px;
+    padding: 3px 10px;
+    vertical-align: middle;
+    margin-left: 8px;
+}
+
+/* ===== Tabs ===== */
+.leorickey-plugin-page .nav-tab-wrapper {
+    border-bottom: 1px solid #e5e7eb;
+    margin-bottom: 24px;
+    padding: 0;
+    display: flex;
+    gap: 4px;
+}
+.leorickey-plugin-page .nav-tab {
+    background: transparent;
+    border: none;
+    color: #6b7280;
+    padding: 12px 18px;
+    font-weight: 600;
+    font-size: 13px;
+    margin: 0;
+    border-radius: 8px 8px 0 0;
+    text-decoration: none;
+    transition: color .2s, background .2s;
+}
+.leorickey-plugin-page .nav-tab:hover { color: #4f46e5; background: #f5f5ff; }
+.leorickey-plugin-page .nav-tab.nav-tab-active {
+    color: #4f46e5;
+    background: #f5f5ff;
+    box-shadow: inset 0 -2px 0 #4f46e5;
+}
+
+/* ===== Panels ===== */
+.leorickey-plugin-page .tab-content {
+    display: none;
+    background: #fff;
+    padding: 18px 20px;
+    border-radius: 10px;
+    border: 1px solid #eceef1;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+}
+.leorickey-plugin-page .tab-content.active {
+    display: block;
+    animation: leorickey-fade-in .2s ease-in-out;
+}
+@keyframes leorickey-fade-in {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== Form fields ===== */
+.leorickey-plugin-page .form-table {
+    background: transparent;
+    margin-bottom: 10px;
+    display: block;
+    border-collapse: collapse;
+}
+.leorickey-plugin-page .form-table tbody { display: block; }
+.leorickey-plugin-page .form-table tr {
+    display: flex;
+    align-items: flex-start;
+    padding: 14px 10px;
+    border-bottom: 1px solid #f2f3f5;
+    border-radius: 8px;
+    transition: background .12s;
+}
+.leorickey-plugin-page .form-table tr:hover { background: #fafafe; }
+.leorickey-plugin-page .form-table tr:last-child { border-bottom: none; }
+.leorickey-plugin-page .form-table th {
+    display: block;
+    padding: 6px 20px 0 0;
+    color: #374151;
+    font-weight: 600;
+    font-size: 12.5px;
+    width: 210px;
+    flex-shrink: 0;
+    line-height: 1.4;
+}
+.leorickey-plugin-page .form-table td { display: block; padding: 0; flex: 1; min-width: 0; }
+
+.leorickey-plugin-page input[type="text"],
+.leorickey-plugin-page input[type="number"],
+.leorickey-plugin-page input[type="email"],
+.leorickey-plugin-page input[type="password"],
+.leorickey-plugin-page input[type="url"],
+.leorickey-plugin-page select,
+.leorickey-plugin-page textarea {
+    width: 100%;
+    max-width: 420px;
+    padding: 9px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 8px;
+    background: #fff;
+    color: #111827;
+    font-size: 13px;
+    transition: border-color .2s, box-shadow .2s;
+}
+.leorickey-plugin-page input[type="text"]:focus,
+.leorickey-plugin-page input[type="number"]:focus,
+.leorickey-plugin-page input[type="email"]:focus,
+.leorickey-plugin-page input[type="password"]:focus,
+.leorickey-plugin-page input[type="url"]:focus,
+.leorickey-plugin-page select:focus,
+.leorickey-plugin-page textarea:focus {
+    outline: none;
+    border-color: #4f46e5;
+    box-shadow: 0 0 0 3px rgba(79,70,229,.12);
+}
+.leorickey-plugin-page .description { color: #6b7280; font-size: 12px; margin-top: 6px; }
+
+/* ===== Notices ===== */
+.leorickey-plugin-page .notice {
+    margin: 16px 0;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: none;
+    border-left: 4px solid transparent;
+}
+.leorickey-plugin-page .notice-success { background: #ecfdf3; border-left-color: #22c55e; color: #15803d; }
+.leorickey-plugin-page .notice-error { background: #fef2f2; border-left-color: #ef4444; color: #b91c1c; }
+
+/* ===== Social links / extra-fields repeater rows ===== */
+.leorickey-plugin-page .repeater-item,
+.leorickey-plugin-page .question-item {
+    background: #fafafa;
+    border: 1px solid #e5e7eb;
+    padding: 14px;
+    margin-bottom: 10px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.leorickey-plugin-page .repeater-item:hover,
+.leorickey-plugin-page .question-item:hover { border-color: #c7d2fe; }
+.leorickey-plugin-page .repeater-item input[type=text],
+.leorickey-plugin-page .repeater-item input[type=url],
+.leorickey-plugin-page .question-item input[type=text] {
+    flex-grow: 1;
+    max-width: none;
+}
+.leorickey-plugin-page .repeater-item button,
+.leorickey-plugin-page .question-item button {
+    background: #4f46e5;
+    border: none;
+    color: #fff;
+    padding: 8px 14px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    flex-shrink: 0;
+}
+.leorickey-plugin-page .repeater-item button:hover,
+.leorickey-plugin-page .question-item button:hover { background: #4338ca; }
+
+.leorickey-ai-back-cols { display: flex; gap: 30px; margin-top: 20px; }
+
+/* ===== SMTP settings page ===== */
+.leorickey-smtp-wrapper .smtp-section {
+    background: #fff;
+    padding: 24px;
+    border-radius: 12px;
+    border: 1px solid #e5e7eb;
+    margin-bottom: 20px;
+}
+.leorickey-smtp-wrapper .smtp-section h2 {
+    color: #111827;
+    font-size: 16px;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+/* ===== User List page (table, export button, pagination) ===== */
+.leorickey-userlist-wrapper .wp-list-table {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+}
+.leorickey-userlist-wrapper .wp-list-table thead th {
+    background: #f9fafb;
+    color: #374151;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 12px 15px;
+    border-bottom: 1px solid #e5e7eb;
+}
+.leorickey-userlist-wrapper .wp-list-table tbody td {
+    padding: 13px 15px;
+    vertical-align: middle;
+    border-bottom: 1px solid #f0f0f0;
+    color: #1f2937;
+}
+.leorickey-userlist-wrapper .wp-list-table tbody tr:hover td { background: #fafaff; }
+
+.leorickey-userlist-wrapper .tablenav.top { margin: 12px 0; padding: 4px 0; }
+.leorickey-userlist-wrapper .displaying-num { color: #6b7280; font-style: italic; margin-right: 10px; }
+
+.leorickey-userlist-wrapper #export-users {
+    background: #4f46e5;
+    color: #fff;
+    border: none;
+    padding: 7px 16px;
+    border-radius: 8px;
+    font-weight: 500;
+    font-size: 13px;
+    cursor: pointer;
+}
+.leorickey-userlist-wrapper #export-users:hover { background: #4338ca; }
+
+.leorickey-userlist-wrapper .tablenav-pages { margin-top: 12px; color: #4f46e5; }
+.leorickey-userlist-wrapper .tablenav-pages .page-numbers {
+    display: inline-block;
+    min-width: 28px;
+    height: 28px;
+    margin: 0 2px;
+    padding: 0 8px;
+    line-height: 26px;
+    color: #4f46e5;
+    text-align: center;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+}
+.leorickey-userlist-wrapper .tablenav-pages .page-numbers:hover { background: #f5f5ff; }
+.leorickey-userlist-wrapper .tablenav-pages .page-numbers.current { background: #4f46e5; color: #fff; border-color: transparent; }
+
+/* ===== Buttons (this plugin's own "Save Changes" / submit buttons only) ===== */
+.leorickey-plugin-page .button-primary {
+    background: #4f46e5 !important;
+    border-color: #4f46e5 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    border-radius: 8px !important;
+}
+.leorickey-plugin-page .button-primary:hover {
+    background: #4338ca !important;
+    border-color: #4338ca !important;
+}
+
+/* ===== Color picker inputs ===== */
+.leorickey-plugin-page .leorickey-color-picker { max-width: 120px; }
+
+/* ===== This plugin's own entry in the WP admin sidebar menu -
+   safely scoped to its own auto-generated class, cannot affect any
+   other menu item. ===== */
+#adminmenu li.toplevel_page_leorickey-ai > a.menu-top {
+    background: #4f46e5;
+}
+#adminmenu li.toplevel_page_leorickey-ai > a.menu-top:hover {
+    background: #4338ca;
+}
+#adminmenu li.toplevel_page_leorickey-ai .wp-submenu a:hover,
+#adminmenu li.toplevel_page_leorickey-ai .wp-submenu li.current a {
+    color: #4f46e5;
+}
+
+@media (max-width: 782px) {
+    .leorickey-plugin-page .form-table tr { flex-direction: column; }
+    .leorickey-plugin-page .form-table th { width: auto; padding: 0 0 6px; }
+}
+
+/* ===== Sidebar dashboard layout ===== */
+.leorickey-dashboard-shell {
+    display: flex;
+    gap: 20px;
+    align-items: flex-start;
+}
+.leorickey-sidebar-nav {
+    width: 180px;
+    flex-shrink: 0;
+    background: #fff;
+    border: 1px solid #eceef1;
+    border-radius: 10px;
+    padding: 6px;
+    position: sticky;
+    top: 40px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+}
+.leorickey-sidebar-nav .leorickey-side-tab {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 7px;
+    color: #374151;
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 500;
+    margin-bottom: 1px;
+    transition: background .15s, color .15s;
+}
+.leorickey-sidebar-nav .leorickey-side-tab .dashicons { font-size: 16px; width: 16px; height: 16px; }
+.leorickey-sidebar-nav .leorickey-side-tab:hover { background: #f5f5ff; color: #4f46e5; }
+.leorickey-sidebar-nav .leorickey-side-tab.active { background: #4f46e5; color: #fff; }
+
+.leorickey-dashboard-content { flex: 1; min-width: 0; }
+.leorickey-dashboard-content .tab-content { display: none; }
+.leorickey-dashboard-content .tab-content.active { display: block; animation: leorickey-fade-in .2s ease-in-out; }
+
+@media (max-width: 900px) {
+    .leorickey-dashboard-shell { flex-direction: column; }
+    .leorickey-sidebar-nav { width: 100%; position: static; display: flex; flex-wrap: wrap; gap: 4px; }
+}
+
+/* ===== Toggle switches (checkbox fields) ===== */
+.leorickey-plugin-page input.leorickey-toggle {
+    -webkit-appearance: none !important;
+    -moz-appearance: none !important;
+    appearance: none !important;
+    width: 40px !important;
+    min-width: 40px;
+    height: 22px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: #d1d5db !important;
+    border-radius: 20px !important;
+    position: relative;
+    display: inline-block;
+    cursor: pointer;
+    outline: none;
+    vertical-align: middle;
+    transition: background .2s;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    float: none;
+}
+.leorickey-plugin-page input.leorickey-toggle::before {
+    content: '' !important;
+    position: absolute !important;
+    top: 2px !important;
+    left: 2px !important;
+    width: 18px !important;
+    height: 18px !important;
+    background: #fff !important;
+    border-radius: 50% !important;
+    transition: left .2s;
+    box-shadow: 0 1px 2px rgba(0,0,0,.2);
+    margin: 0 !important;
+    font: initial !important;
+}
+.leorickey-plugin-page input.leorickey-toggle:checked { background: #4f46e5 !important; }
+.leorickey-plugin-page input.leorickey-toggle:checked::before { left: 20px !important; }
+.leorickey-plugin-page input.leorickey-toggle::after { content: none !important; }
+
+/* ===== Tooltips ===== */
+.leorickey-tooltip {
+    position: relative;
+    display: inline-flex;
+    color: #9ca3af;
+    cursor: help;
+    vertical-align: middle;
+}
+.leorickey-tooltip .dashicons { font-size: 15px; width: 15px; height: 15px; }
+.leorickey-tooltip-text {
+    display: none;
+    position: absolute;
+    bottom: 130%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #111827;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.4;
+    padding: 8px 10px;
+    border-radius: 6px;
+    width: 220px;
+    z-index: 10;
+    box-shadow: 0 4px 12px rgba(0,0,0,.2);
+}
+.leorickey-tooltip:hover .leorickey-tooltip-text,
+.leorickey-tooltip:focus .leorickey-tooltip-text { display: block; }
+
+/* ===== Dashboard stat cards ===== */
+.leorickey-card-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+.leorickey-stat-card {
+    background: #fff;
+    border: 1px solid #eceef1;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+    transition: box-shadow .15s;
+}
+.leorickey-stat-card:hover { box-shadow: 0 2px 8px rgba(16,24,40,.08); }
+.leorickey-stat-label { font-size: 12px; color: #6b7280; font-weight: 600; }
+.leorickey-stat-value { font-size: 22px; font-weight: 700; color: #111827; }
+.leorickey-stat-value.is-good { color: #16a34a; }
+.leorickey-stat-value.is-bad { color: #dc2626; }
+.leorickey-stat-value.is-warn { color: #d97706; }
+
+/* ===== Generic card wrapper (Tools tab etc.) ===== */
+.leorickey-card {
+    background: #fff;
+    border: 1px solid #eceef1;
+    border-radius: 10px;
+    padding: 16px 18px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(16,24,40,.04);
+}
+.leorickey-card h2 { margin-top: 0; font-size: 15px; }
+.leorickey-export-box {
+    width: 100%;
+    font-family: monospace;
+    font-size: 12px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+/* ===== Sticky save button ===== */
+.leorickey-plugin-page .leorickey-sticky-save {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+}
+
+/* ===== Conversations tab - inline thread viewer ===== */
+.leorickey-thread-view {
+    max-height: 320px;
+    overflow-y: auto;
+    padding: 10px;
+    background: #f9fafb;
+    border-radius: 8px;
+}
+.leorickey-thread-msg {
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    border-radius: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+}
+.leorickey-thread-msg.leorickey-thread-user { background: #eef2ff; }
+.leorickey-thread-msg.leorickey-thread-assistant { background: #fff; border: 1px solid #eee; }
+.leorickey-sessions-subtable { margin: 4px 0; }
+.leorickey-sessions-subtable code { font-size: 11px; color: #6b7280; }
+
+/* ===== Training tab ===== */
+.leorickey-card label { display: block; margin-bottom: 4px; font-weight: 600; font-size: 12.5px; color: #374151; }
+#leorickey-training-question, #leorickey-training-answer { margin-top: 4px; }
+.leorickey-thread-msg b { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; margin-bottom: 4px; }
+.leorickey-thread-msg-body { font-size: 13px; line-height: 1.6; color: #1f2937; }
+.leorickey-thread-msg-body p { margin: 0 0 8px; }
+.leorickey-thread-msg-body p:last-child { margin-bottom: 0; }
+.leorickey-thread-msg-body ul, .leorickey-thread-msg-body ol { margin: 4px 0 8px 18px; padding: 0; }
+.leorickey-thread-msg-body li { margin-bottom: 3px; }
+.leorickey-thread-msg-body b, .leorickey-thread-msg-body strong { color: #111827; }
+.leorickey-thread-msg-body a { color: #4f46e5; }
+
+/* ===== Live Preview (Appearance tab) ===== */
+.leorickey-live-preview { max-width: 300px; }
+.leorickey-preview-window {
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 8px 24px rgba(16,24,40,.12);
+    border: 1px solid #eceef1;
+    background: #fff;
+    transition: background .2s;
+}
+.leorickey-preview-header {
+    display: flex; align-items: center; gap: 8px;
+    padding: 10px 12px; border-bottom: 1px solid #eee;
+    background: #fff; transition: background .2s;
+}
+.leorickey-preview-avatar { width: 28px; height: 28px; border-radius: 50%; background: #e5e7eb; flex-shrink: 0; }
+.leorickey-preview-title { font-size: 13px; }
+.leorickey-preview-body { padding: 12px; background: #f7f7f8; display: flex; flex-direction: column; gap: 8px; }
+.leorickey-preview-bubble { padding: 8px 12px; border-radius: 12px; font-size: 12px; max-width: 80%; }
+.leorickey-preview-bubble.leorickey-preview-bot { background: #fff; border: 1px solid #eee; align-self: flex-start; }
+.leorickey-preview-bubble.leorickey-preview-user { background: #2563eb; color: #fff; align-self: flex-end; }
+.leorickey-preview-window.is-dark { background: #1f2125; }
+.leorickey-preview-window.is-dark .leorickey-preview-header { background: #26282c; border-bottom-color: #33353a; }
+.leorickey-preview-window.is-dark .leorickey-preview-title { color: #f3f4f6; }
+.leorickey-preview-window.is-dark .leorickey-preview-body { background: #17181b; }
+.leorickey-preview-window.is-dark .leorickey-preview-bubble.leorickey-preview-bot { background: #26282c; color: #e5e7eb; border-color: #33353a; }
