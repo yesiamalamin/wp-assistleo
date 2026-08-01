@@ -760,6 +760,13 @@ class Leorickey_Handler {
     }
     private function get_type_context($post_types,$user_query_text='',$initial_post_limit_per_type=10){
 		if(!is_array($post_types)){$post_types = [$post_types];}
+		// Same (post types, query, limit) combination repeats across
+		// concurrent visitors and successive messages in a session - cache
+		// it briefly instead of re-running the LIKE-query search on every
+		// single chat turn.
+		$cache_key = 'leorickey_typectx_' . md5(implode(',', $post_types) . '|' . $user_query_text . '|' . $initial_post_limit_per_type);
+		$cached_context = get_transient($cache_key);
+		if ($cached_context !== false) { return $cached_context; }
 		$max_total_context_chars=120000;
 		$context_data=[];
 		$total_context_length=0;
@@ -798,6 +805,7 @@ class Leorickey_Handler {
 		}
 
 		$context=implode("\n\n", $context_data);
+		set_transient($cache_key, $context, 5 * MINUTE_IN_SECONDS);
 		return $context;
 	}
 	private function direct_search($post_type,$query,$limit){

@@ -697,7 +697,7 @@ class Leorickey_Admin_Settings {
     public function api_key_callback() {
         $options=get_option('leorickey_options');
         $api_key = isset($options['api_key']) ? $options['api_key'] : '';
-        printf('<input type="text" id="api_key" name="leorickey_options[api_key]" value="%s" class="regular-text" />',$api_key);
+        printf('<input type="text" id="api_key" name="leorickey_options[api_key]" value="%s" class="regular-text" />',esc_attr($api_key));
         echo '<p class="description">'.esc_html__('Enter your ChatGPT API Key.','leorickey').'</p>';
     }
     public function ai_model_callback() {

@@ -138,8 +138,8 @@ class Leorickey_Ajax_Handler {
         try {
             $handler = $this->get_app_handler();
             $response = $handler->get_response($message, $history, $mode);
-            $debug = $handler->get_last_api_debug();
-            
+            $debug = (defined('WP_DEBUG') && WP_DEBUG) ? $handler->get_last_api_debug() : null;
+
             if (is_wp_error($response)) {
                 error_log('LEORICKEY ERROR: ' . $response->get_error_message());
                 wp_send_json_error(array('message' => $response->get_error_message(), 'debug' => $debug));
@@ -148,7 +148,7 @@ class Leorickey_Ajax_Handler {
             }
         } catch (\Throwable $e) {
             error_log('LEORICKEY EXCEPTION: ' . $e->getMessage());
-            $debug = isset($handler) ? $handler->get_last_api_debug() : null;
+            $debug = (isset($handler) && defined('WP_DEBUG') && WP_DEBUG) ? $handler->get_last_api_debug() : null;
             wp_send_json_error(array('message' => 'Server error: ' . $e->getMessage(), 'debug' => $debug));
         }
     }
@@ -207,6 +207,7 @@ class Leorickey_Ajax_Handler {
     public function handle_cv_analysis() {
         try {
             check_ajax_referer('leorickey_cv_nonce','nonce');
+            if(!$this->rate_limit_ok()){wp_send_json_error(array('message'=>'You are sending messages too quickly. Please wait a moment and try again.')); return;}
             if(empty($_FILES['cv_file']['tmp_name'])){wp_send_json_error(['message' => 'No file uploaded.']); return;}
             $file=$_FILES['cv_file'];
             $ext=strtolower(pathinfo($file['name'],PATHINFO_EXTENSION));
@@ -419,52 +420,54 @@ class Leorickey_Ajax_Handler {
         
         // Prepare the file for upload
         $file_path = $audio_file['tmp_name'];
-        $file_name = $audio_file['name'];
-        
-        // Create a CURLFile object for the upload
-        $curl_file = new CURLFile($file_path, $audio_file['type'], $file_name);
-        
-        // Prepare the request data
-        $post_data = array(
-            'file' => $curl_file,
-            'model' => 'whisper-1',
-            'response_format' => 'json'
-        );
-        
-        // Initialize cURL
-        $ch = curl_init();
-        
-        curl_setopt_array($ch, array(
-            CURLOPT_URL => 'https://api.openai.com/v1/audio/transcriptions',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $post_data,
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Bearer ' . $api_key,
-            ),
-            CURLOPT_TIMEOUT => 30,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2
-        ));
-        
-        $response = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curl_error = curl_error($ch);
-        
-        curl_close($ch);
-        
-        if ($curl_error) {
-            return new WP_Error('curl_error', 'Network error: ' . $curl_error);
+        $file_name = str_replace(array('"', "\r", "\n"), '', $audio_file['name']);
+        $file_contents = file_get_contents($file_path);
+        if ($file_contents === false) {
+            return new WP_Error('file_read_error', 'Could not read the uploaded audio file.');
         }
-        
+
+        // Build the multipart/form-data body ourselves (WP_Http has no
+        // native file-upload helper) so this goes through wp_remote_post()
+        // like every other outbound request in the plugin, instead of raw
+        // cURL - same wire format, just built and sent via the WP HTTP API.
+        $boundary = wp_generate_password(24, false);
+        $body = '';
+        foreach (array('model' => 'whisper-1', 'response_format' => 'json') as $field_name => $field_value) {
+            $body .= "--{$boundary}\r\n";
+            $body .= "Content-Disposition: form-data; name=\"{$field_name}\"\r\n\r\n";
+            $body .= "{$field_value}\r\n";
+        }
+        $body .= "--{$boundary}\r\n";
+        $body .= "Content-Disposition: form-data; name=\"file\"; filename=\"{$file_name}\"\r\n";
+        $body .= "Content-Type: {$audio_file['type']}\r\n\r\n";
+        $body .= $file_contents . "\r\n";
+        $body .= "--{$boundary}--\r\n";
+
+        $response = wp_remote_post('https://api.openai.com/v1/audio/transcriptions', array(
+            'headers' => array(
+                'Authorization' => 'Bearer ' . $api_key,
+                'Content-Type' => 'multipart/form-data; boundary=' . $boundary,
+            ),
+            'body' => $body,
+            'timeout' => 30,
+            'sslverify' => true,
+        ));
+
+        if (is_wp_error($response)) {
+            return new WP_Error('curl_error', 'Network error: ' . $response->get_error_message());
+        }
+
+        $http_code = wp_remote_retrieve_response_code($response);
+        $response_body = wp_remote_retrieve_body($response);
+
         if ($http_code !== 200) {
-            $error_data = json_decode($response, true);
+            $error_data = json_decode($response_body, true);
             $error_message = isset($error_data['error']['message']) ? $error_data['error']['message'] : 'Unknown API error';
             return new WP_Error('api_error', 'OpenAI API error (' . $http_code . '): ' . $error_message);
         }
-        
-        $data = json_decode($response, true);
-        
+
+        $data = json_decode($response_body, true);
+
         if (json_last_error() !== JSON_ERROR_NONE) {
             return new WP_Error('json_error', 'Invalid JSON response from OpenAI API');
         }
@@ -539,44 +542,34 @@ class Leorickey_Ajax_Handler {
             'response_format' => 'mp3'
         ));
         
-        // Initialize cURL
-        $ch = curl_init();
-        
-        curl_setopt_array($ch, array(
-            CURLOPT_URL => 'https://api.openai.com/v1/audio/speech',
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_POST => true,
-            CURLOPT_POSTFIELDS => $post_data,
-            CURLOPT_HTTPHEADER => array(
-                'Authorization: Bearer ' . $api_key,
-                'Content-Type: application/json',
+        $response = wp_remote_post('https://api.openai.com/v1/audio/speech', array(
+            'headers' => array(
+                'Authorization' => 'Bearer ' . $api_key,
+                'Content-Type' => 'application/json',
             ),
-            CURLOPT_TIMEOUT => 30,
-            CURLOPT_SSL_VERIFYPEER => true,
-            CURLOPT_SSL_VERIFYHOST => 2
+            'body' => $post_data,
+            'timeout' => 30,
+            'sslverify' => true,
         ));
-        
-        $response = curl_exec($ch);
-        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curl_error = curl_error($ch);
-        
-        curl_close($ch);
-        
-        if ($curl_error) {
-            return new WP_Error('curl_error', 'Network error: ' . $curl_error);
+
+        if (is_wp_error($response)) {
+            return new WP_Error('curl_error', 'Network error: ' . $response->get_error_message());
         }
-        
+
+        $http_code = wp_remote_retrieve_response_code($response);
+        $response_body = wp_remote_retrieve_body($response);
+
         if ($http_code !== 200) {
-            $error_data = json_decode($response, true);
+            $error_data = json_decode($response_body, true);
             $error_message = isset($error_data['error']['message']) ? $error_data['error']['message'] : 'Unknown API error';
             return new WP_Error('api_error', 'OpenAI API error (' . $http_code . '): ' . $error_message);
         }
-        
+
         // For TTS, the response is binary audio data, not JSON
-        if (empty($response)) {
+        if (empty($response_body)) {
             return new WP_Error('no_audio', 'No audio data received from OpenAI API');
         }
-        
-        return $response;
+
+        return $response_body;
     }
 }
