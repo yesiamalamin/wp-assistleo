@@ -329,15 +329,19 @@ class Leorickey_Handler {
         $json_encoded_body = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         if($json_encoded_body === false){return new WP_Error('json_encode_failure','Failed to encode request body for OpenAI API: '.json_last_error_msg());}
         
-        // Debug logging (avoid logging API key)
-        error_log('LEORICKEY OpenAI Request: ' . wp_json_encode([
-            'url' => $api_url,
-            'model' => $data['model'],
-            'max_tokens' => $data['max_tokens'],
-            'temperature' => $data['temperature'],
-            'message_count' => count($data['messages']),
-            'response_format' => isset($data['response_format']) ? $data['response_format'] : null
-        ]));
+        // Debug logging (avoid logging API key) - only when WP_DEBUG is on,
+        // so visitor messages and API payloads never reach the server's
+        // error log in production.
+        if (defined('WP_DEBUG') && WP_DEBUG) {
+            error_log('LEORICKEY OpenAI Request: ' . wp_json_encode([
+                'url' => $api_url,
+                'model' => $data['model'],
+                'max_tokens' => $data['max_tokens'],
+                'temperature' => $data['temperature'],
+                'message_count' => count($data['messages']),
+                'response_format' => isset($data['response_format']) ? $data['response_format'] : null
+            ]));
+        }
 
         $response=wp_remote_post($api_url,[
             'headers'=>$headers,
@@ -359,10 +363,12 @@ class Leorickey_Handler {
         $body=wp_remote_retrieve_body($response);
         $status_code = wp_remote_retrieve_response_code($response);
         $response_preview = mb_substr($body, 0, 2000);
-        error_log('LEORICKEY OpenAI Response: ' . wp_json_encode([
-            'status' => $status_code,
-            'body_preview' => $response_preview
-        ]));
+        if (defined('WP_DEBUG') && WP_DEBUG) {
+            error_log('LEORICKEY OpenAI Response: ' . wp_json_encode([
+                'status' => $status_code,
+                'body_preview' => $response_preview
+            ]));
+        }
         $this->last_api_debug = [
             'status' => $status_code,
             'body' => $body
@@ -759,22 +765,24 @@ class Leorickey_Handler {
 		$total_context_length=0;
 		$all_found_posts=[];
 		
+		if (defined('WP_DEBUG') && WP_DEBUG) {
 		error_log('LEORICKEY: Searching for post types: ' . implode(', ', $post_types));
 		error_log('LEORICKEY: User query: ' . $user_query_text);
-		
+		}
+
 		foreach($post_types as $single_post_type){
 		if($total_context_length >= $max_total_context_chars) break;
 		$type_posts=[];
 		if(!empty($user_query_text)){
 		$direct_posts=$this->direct_search($single_post_type, $user_query_text,$initial_post_limit_per_type);
-		error_log('LEORICKEY: Direct search for ' . $single_post_type . ' found ' . count($direct_posts) . ' posts');
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log('LEORICKEY: Direct search for ' . $single_post_type . ' found ' . count($direct_posts) . ' posts'); }
 		$type_posts=array_merge($type_posts, $direct_posts);}
 		if(count($type_posts) < 5 && !empty($user_query_text)){
 		$fuzzy_posts=$this->fuzzy_search($single_post_type,$user_query_text,5);
-		error_log('LEORICKEY: Fuzzy search for ' . $single_post_type . ' found ' . count($fuzzy_posts) . ' posts');
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log('LEORICKEY: Fuzzy search for ' . $single_post_type . ' found ' . count($fuzzy_posts) . ' posts'); }
 		$type_posts=array_merge($type_posts, $fuzzy_posts);}
 		$recent_posts=$this->get_recent_quality_posts($single_post_type,3);
-		error_log('LEORICKEY: Recent posts for ' . $single_post_type . ' found ' . count($recent_posts) . ' posts');
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log('LEORICKEY: Recent posts for ' . $single_post_type . ' found ' . count($recent_posts) . ' posts'); }
 		$type_posts=array_merge($type_posts,$recent_posts);
 		$type_posts=$this->deduplicate_and_rank($type_posts,$user_query_text);
 		foreach ($type_posts as $post_data) {
@@ -784,9 +792,11 @@ class Leorickey_Handler {
 		$all_found_posts[]=$post_data['id'];}
 		else { break;}}}
 		
+		if (defined('WP_DEBUG') && WP_DEBUG) {
 		error_log('LEORICKEY: Total posts found: ' . count($all_found_posts));
 		error_log('LEORICKEY: Context length: ' . $total_context_length . ' characters');
-		
+		}
+
 		$context=implode("\n\n", $context_data);
 		return $context;
 	}
@@ -802,7 +812,7 @@ class Leorickey_Handler {
 				ORDER BY post_date DESC LIMIT 20",
 				$post_type
 			));
-			error_log("LEORICKEY DEBUG: All {$post_type} posts: " . print_r($all_jobs, true));
+			if (defined('WP_DEBUG') && WP_DEBUG) { error_log("LEORICKEY DEBUG: All {$post_type} posts: " . print_r($all_jobs, true)); }
 		}
 		
 		$search_term = '%' . $wpdb->esc_like($query) . '%';
@@ -830,7 +840,7 @@ class Leorickey_Handler {
 			$limit
 		));
 		
-		error_log("LEORICKEY: Direct search for {$post_type} with query '{$query}' found " . count($posts) . " posts");
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log("LEORICKEY: Direct search for {$post_type} with query '{$query}' found " . count($posts) . " posts"); }
 		return $this->format_posts_data($posts);
 	}
 	private function fuzzy_search($post_type,$query,$limit){
@@ -868,7 +878,7 @@ class Leorickey_Handler {
 			$limit
 		));
 		
-		error_log("LEORICKEY: Recent posts for {$post_type} found " . count($posts) . " posts (min_length: {$min_length})");
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log("LEORICKEY: Recent posts for {$post_type} found " . count($posts) . " posts (min_length: {$min_length})"); }
 		return $this->format_posts_data($posts);
 	}
 	private function format_posts_data($posts){
@@ -896,7 +906,7 @@ class Leorickey_Handler {
 				}
 			}
 		}
-		error_log("LEORICKEY: format_posts_data formatted " . count($formatted) . " posts from " . count($posts) . " input posts");
+		if (defined('WP_DEBUG') && WP_DEBUG) { error_log("LEORICKEY: format_posts_data formatted " . count($formatted) . " posts from " . count($posts) . " input posts"); }
 		return $formatted;
 	}
 
