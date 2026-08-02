@@ -29,14 +29,29 @@ class Leorickey_Admin_Settings {
         );
         return in_array($hook, $own_hooks, true);
     }
+    /**
+     * Cache-busting by file modification time, not the plugin's semantic
+     * version - relying on remembering to bump LEORICKEY_VERSION every
+     * time a CSS/JS file changes is exactly what went wrong across
+     * Phase 1/2 (admin-script.js was rewritten - removing the old
+     * JS-driven tab click handler - without a version bump), leaving
+     * any browser/CDN that had already cached the old file under the
+     * unchanged "?ver=" URL with no signal to ever refetch it. Using
+     * filemtime() means the cache key changes automatically the instant
+     * the file's contents change, with no discipline required.
+     */
+    private function asset_version($relative_path) {
+        $file = LEORICKEY_PLUGIN_DIR . $relative_path;
+        return file_exists($file) ? (string) filemtime($file) : $this->version;
+    }
     public function enqueue_styles($hook = '') {
         if (!$this->is_own_admin_page($hook)) { return; }
-        wp_enqueue_style( $this->plugin_name, LEORICKEY_PLUGIN_URL.'assets/css/admin-style.css',array(), $this->version,'all');
+        wp_enqueue_style( $this->plugin_name, LEORICKEY_PLUGIN_URL.'assets/css/admin-style.css',array(), $this->asset_version('assets/css/admin-style.css'),'all');
         wp_enqueue_style('wp-color-picker');
     }
     public function enqueue_scripts($hook = '') {
         if (!$this->is_own_admin_page($hook)) { return; }
-        wp_enqueue_script($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/js/admin-script.js',array( 'jquery','jquery-ui-sortable','wp-color-picker' ),$this->version,true);
+        wp_enqueue_script($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/js/admin-script.js',array( 'jquery','jquery-ui-sortable','wp-color-picker' ),$this->asset_version('assets/js/admin-script.js'),true);
         wp_localize_script($this->plugin_name,'leorickey_admin',array('ajax_url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('leorickey_admin_nonce')));
         wp_add_inline_script($this->plugin_name, "jQuery(function($){ $('.leorickey-color-picker').wpColorPicker(); });");
     }

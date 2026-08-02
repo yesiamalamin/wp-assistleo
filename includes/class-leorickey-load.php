@@ -5,10 +5,23 @@ class Leorickey_load {
     public function __construct( $plugin_name, $version ) {
     $this->plugin_name=$plugin_name;
     $this->version=$version;}
+    /**
+     * Cache-busting by file modification time rather than the plugin's
+     * semantic version - see the identical helper/comment in
+     * Leorickey_Admin_Settings for why (a version bump was missed for
+     * an admin-JS rewrite in Phase 1, leaving stale cached JS running
+     * indefinitely for returning visitors). Only applied to this
+     * plugin's own files below; external CDN URLs keep $this->version
+     * since their cache-busting isn't ours to control anyway.
+     */
+    private function asset_version($relative_path) {
+        $file = LEORICKEY_PLUGIN_DIR . $relative_path;
+        return file_exists($file) ? (string) filemtime($file) : $this->version;
+    }
     public function enqueue_styles(){
         wp_enqueue_style($this->plugin_name.'-fontawesome','//cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css',array(),$this->version,'all');
         wp_enqueue_style($this->plugin_name.'-gofonts','//fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap',array(),$this->version,'all');
-        wp_enqueue_style($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/css/frontend-style.css',array(),$this->version,'all');
+        wp_enqueue_style($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/css/frontend-style.css',array(),$this->asset_version('assets/css/frontend-style.css'),'all');
 
         // Widget Style tab settings, applied as CSS variables + a position
         // override so no core CSS file needs editing when the admin
@@ -33,10 +46,10 @@ class Leorickey_load {
         wp_add_inline_style($this->plugin_name, $custom_css);
     }
     public function enqueue_scripts() {
-        wp_enqueue_script($this->plugin_name.'-session-unifier',LEORICKEY_PLUGIN_URL.'assets/js/session-unifier.js',array('jquery'),$this->version,true);
-        wp_enqueue_script($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/js/voice-enhanced-frontend.js',array('jquery', $this->plugin_name.'-session-unifier'),$this->version,true);
-        wp_enqueue_script($this->plugin_name.'-forms',LEORICKEY_PLUGIN_URL.'assets/js/form-integration.js',array('jquery', $this->plugin_name),$this->version,true);
-        wp_enqueue_script($this->plugin_name.'-enhancement',LEORICKEY_PLUGIN_URL.'assets/js/chat-enhancement.js',array('jquery', $this->plugin_name),$this->version,true);
+        wp_enqueue_script($this->plugin_name.'-session-unifier',LEORICKEY_PLUGIN_URL.'assets/js/session-unifier.js',array('jquery'),$this->asset_version('assets/js/session-unifier.js'),true);
+        wp_enqueue_script($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/js/voice-enhanced-frontend.js',array('jquery', $this->plugin_name.'-session-unifier'),$this->asset_version('assets/js/voice-enhanced-frontend.js'),true);
+        wp_enqueue_script($this->plugin_name.'-forms',LEORICKEY_PLUGIN_URL.'assets/js/form-integration.js',array('jquery', $this->plugin_name),$this->asset_version('assets/js/form-integration.js'),true);
+        wp_enqueue_script($this->plugin_name.'-enhancement',LEORICKEY_PLUGIN_URL.'assets/js/chat-enhancement.js',array('jquery', $this->plugin_name),$this->asset_version('assets/js/chat-enhancement.js'),true);
         
         // Localize the enhancement script with AJAX parameters
         wp_localize_script($this->plugin_name.'-enhancement','leorickey_ajax_obj',array(
