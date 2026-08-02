@@ -125,7 +125,7 @@ class Leorickey_Conversations {
         $wpdb->query($wpdb->prepare("UPDATE $table SET $column = $column + 1 WHERE identifier = %s AND session_id = %s", $identifier, $session_id));
     }
 
-    private function build_where($args) {
+    private static function build_where($args) {
         global $wpdb;
         $where = array('1=1');
         $params = array();
@@ -167,10 +167,10 @@ class Leorickey_Conversations {
         return array(implode(' AND ', $where), $params);
     }
 
-    public function query_conversations($args = array()) {
+    public static function query_conversations($args = array()) {
         global $wpdb;
         $table = $wpdb->prefix . 'leorickey_conversations';
-        list($where_sql, $params) = $this->build_where($args);
+        list($where_sql, $params) = self::build_where($args);
         $limit = isset($args['limit']) ? max(1, (int) $args['limit']) : 20;
         $offset = isset($args['offset']) ? max(0, (int) $args['offset']) : 0;
         $sql = "SELECT * FROM $table WHERE $where_sql ORDER BY last_activity DESC LIMIT %d OFFSET %d";
@@ -179,10 +179,10 @@ class Leorickey_Conversations {
         return $wpdb->get_results($wpdb->prepare($sql, $params));
     }
 
-    public function count_conversations($args = array()) {
+    public static function count_conversations($args = array()) {
         global $wpdb;
         $table = $wpdb->prefix . 'leorickey_conversations';
-        list($where_sql, $params) = $this->build_where($args);
+        list($where_sql, $params) = self::build_where($args);
         $sql = "SELECT COUNT(*) FROM $table WHERE $where_sql";
         if (empty($params)) {
             return (int) $wpdb->get_var($sql);

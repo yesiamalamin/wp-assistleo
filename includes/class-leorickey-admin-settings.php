@@ -213,9 +213,8 @@ class Leorickey_Admin_Settings {
                     </form>
                     <?php endif; ?>
                     <?php
-                    $kb = new Leorickey_Knowledge_Base();
-                    $kb->render_manager();
-                    $kb->render_upload_card();
+                    Leorickey_Knowledge_Base::render_manager();
+                    Leorickey_Knowledge_Base::render_upload_card();
                     $this->render_training_tab();
                     ?>
                 </div>
@@ -757,7 +756,6 @@ class Leorickey_Admin_Settings {
      * mark-important, admin notes, AI summary, and export.
      */
     private function render_conversations_tab() {
-        $manager = new Leorickey_Conversations();
         $args = array(
             'search' => isset($_GET['conv_search']) ? sanitize_text_field(wp_unslash($_GET['conv_search'])) : '',
             'visitor' => isset($_GET['conv_visitor']) ? sanitize_text_field(wp_unslash($_GET['conv_visitor'])) : '',
@@ -771,8 +769,8 @@ class Leorickey_Admin_Settings {
         $per_page = 20;
         $query_args = array_merge($args, array('limit' => $per_page, 'offset' => ($paged - 1) * $per_page));
 
-        $total = $manager->count_conversations($args);
-        $rows = $manager->query_conversations($query_args);
+        $total = Leorickey_Conversations::count_conversations($args);
+        $rows = Leorickey_Conversations::query_conversations($query_args);
 
         echo '<div class="leorickey-card">';
         echo '<h2>' . esc_html__('Conversations', 'leorickey') . '</h2>';

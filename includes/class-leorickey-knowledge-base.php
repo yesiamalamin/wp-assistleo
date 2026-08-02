@@ -20,7 +20,7 @@ class Leorickey_Knowledge_Base {
         add_action('wp_ajax_leorickey_kb_upload_document', array($this, 'ajax_upload_document'));
     }
 
-    private function can_manage() {
+    private static function can_manage() {
         return current_user_can('manage_leorickey_training');
     }
 
@@ -39,7 +39,7 @@ class Leorickey_Knowledge_Base {
 
     public function ajax_add_category() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         $name = isset($_POST['name']) ? sanitize_text_field(wp_unslash($_POST['name'])) : '';
         if (empty($name)) { wp_send_json_error(array('message' => 'Category name is required.')); return; }
         global $wpdb;
@@ -53,7 +53,7 @@ class Leorickey_Knowledge_Base {
 
     public function ajax_delete_category() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
         if ($id <= 0) { wp_send_json_error(array('message' => 'Invalid category.')); return; }
         global $wpdb;
@@ -65,7 +65,7 @@ class Leorickey_Knowledge_Base {
         wp_send_json_success(array('message' => 'Category deleted. Its articles were moved to Uncategorized.'));
     }
 
-    public function get_categories() {
+    public static function get_categories() {
         global $wpdb;
         return $wpdb->get_results("SELECT * FROM {$wpdb->prefix}leorickey_kb_categories ORDER BY sort_order ASC, name ASC");
     }
@@ -74,7 +74,7 @@ class Leorickey_Knowledge_Base {
 
     public function ajax_save_article() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
         $title = isset($_POST['title']) ? sanitize_text_field(wp_unslash($_POST['title'])) : '';
         $content = isset($_POST['content']) ? wp_kses_post(wp_unslash($_POST['content'])) : '';
@@ -108,7 +108,7 @@ class Leorickey_Knowledge_Base {
 
     public function ajax_delete_article() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
         if ($id <= 0) { wp_send_json_error(array('message' => 'Invalid article.')); return; }
         global $wpdb;
@@ -118,7 +118,7 @@ class Leorickey_Knowledge_Base {
 
     public function ajax_toggle_article() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
         $status = (isset($_POST['status']) && $_POST['status'] === 'enabled') ? 'enabled' : 'disabled';
         if ($id <= 0) { wp_send_json_error(array('message' => 'Invalid article.')); return; }
@@ -133,7 +133,7 @@ class Leorickey_Knowledge_Base {
      * pattern already used on the Users page), not a separate AJAX
      * endpoint.
      */
-    public function get_articles($search = '', $category_id = 0) {
+    public static function get_articles($search = '', $category_id = 0) {
         global $wpdb;
         $table = $wpdb->prefix . 'leorickey_kb_articles';
         $where = array('1=1');
@@ -163,7 +163,7 @@ class Leorickey_Knowledge_Base {
      */
     public function ajax_upload_document() {
         check_ajax_referer('leorickey_admin_nonce', 'nonce');
-        if (!$this->can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
+        if (!self::can_manage()) { wp_send_json_error(array('message' => 'Permission denied.')); return; }
         if (empty($_FILES['document']['tmp_name'])) { wp_send_json_error(array('message' => 'No file uploaded.')); return; }
 
         $file = $_FILES['document'];
@@ -214,11 +214,11 @@ class Leorickey_Knowledge_Base {
      * Categories rendered as a collapsible accordion, each showing its
      * own articles - admin-side only, no frontend/widget markup here.
      */
-    public function render_manager() {
+    public static function render_manager() {
         $search = isset($_GET['kb_search']) ? sanitize_text_field(wp_unslash($_GET['kb_search'])) : '';
         $category_filter = isset($_GET['kb_category']) ? (int) $_GET['kb_category'] : 0;
-        $categories = $this->get_categories();
-        $articles = $this->get_articles($search, $category_filter);
+        $categories = self::get_categories();
+        $articles = self::get_articles($search, $category_filter);
 
         $articles_by_category = array();
         foreach ($articles as $article) {
@@ -255,8 +255,8 @@ class Leorickey_Knowledge_Base {
                             <span class="leorickey-kb-delete-category button-link" data-id="<?php echo esc_attr($cat->id); ?>" style="float:right;color:#dc2626;"><?php esc_html_e('Delete Category', 'leorickey'); ?></span>
                         </button>
                         <div class="leorickey-kb-accordion-body" style="display:none;">
-                            <?php $this->render_articles_table($cat_articles, $categories); ?>
-                            <?php $this->render_article_form($cat->id); ?>
+                            <?php self::render_articles_table($cat_articles, $categories); ?>
+                            <?php self::render_article_form($cat->id); ?>
                         </div>
                     </div>
                 <?php endforeach; ?>
@@ -268,8 +268,8 @@ class Leorickey_Knowledge_Base {
                         <?php esc_html_e('Uncategorized', 'leorickey'); ?> (<?php echo count($uncategorized); ?>)
                     </button>
                     <div class="leorickey-kb-accordion-body" style="display:none;">
-                        <?php $this->render_articles_table($uncategorized, $categories); ?>
-                        <?php $this->render_article_form(0); ?>
+                        <?php self::render_articles_table($uncategorized, $categories); ?>
+                        <?php self::render_article_form(0); ?>
                     </div>
                 </div>
             </div>
@@ -280,7 +280,7 @@ class Leorickey_Knowledge_Base {
         <?php
     }
 
-    private function render_articles_table($articles, $categories) {
+    private static function render_articles_table($articles, $categories) {
         if (empty($articles)) {
             echo '<p class="description">' . esc_html__('No articles in this category yet.', 'leorickey') . '</p>';
             return;
@@ -297,7 +297,7 @@ class Leorickey_Knowledge_Base {
         echo '</tbody></table>';
     }
 
-    private function render_article_form($category_id) {
+    private static function render_article_form($category_id) {
         ?>
         <div class="leorickey-kb-add-article" style="margin-top:10px;">
             <input type="hidden" class="leorickey-kb-article-category" value="<?php echo esc_attr($category_id); ?>" />
@@ -313,7 +313,7 @@ class Leorickey_Knowledge_Base {
      * Document upload card (PDF/DOCX/TXT) shown above the Manual Q&A /
      * Website Training cards on the Knowledge Base page.
      */
-    public function render_upload_card() {
+    public static function render_upload_card() {
         ?>
         <div class="leorickey-card">
             <h2><?php esc_html_e('Train from a Document', 'leorickey'); ?></h2>

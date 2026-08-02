@@ -20,14 +20,22 @@ class Leorickey_User_List {
         );
     }
 
+    /**
+     * Leorickey_Admin_Settings::enqueue_scripts() already loads
+     * admin-style.css/admin-script.js on this page (its own hook
+     * whitelist includes 'leorickey-ai_page_leorickey-user-list', and it
+     * runs first - same admin_enqueue_scripts priority, registered
+     * earlier in Leorickey_Main). Re-enqueuing the identical files under
+     * a second handle here would load them twice; localizing this
+     * page's own nonce data onto the already-registered 'leorickey-ai'
+     * handle avoids that without duplicating the asset load.
+     */
     public function enqueue_scripts($hook) {
         if ($hook != 'leorickey-ai_page_leorickey-user-list') {
             return;
         }
 
-        wp_enqueue_style('leorickey-user-list', LEORICKEY_PLUGIN_URL . 'assets/css/admin-style.css');
-        wp_enqueue_script('leorickey-user-list', LEORICKEY_PLUGIN_URL . 'assets/js/admin-script.js', array('jquery'), false, true);
-        wp_localize_script('leorickey-user-list', 'leorickeyAjax', array(
+        wp_localize_script('leorickey-ai', 'leorickeyAjax', array(
             'ajax_url' => admin_url('admin-ajax.php'),
             'nonce' => wp_create_nonce('leorickey_export_users'),
             'delete_nonce' => wp_create_nonce('leorickey_delete_user'),

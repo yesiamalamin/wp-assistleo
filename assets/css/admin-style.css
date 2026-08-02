@@ -32,51 +32,6 @@
     margin-left: 8px;
 }
 
-/* ===== Tabs ===== */
-.leorickey-plugin-page .nav-tab-wrapper {
-    border-bottom: 1px solid #e5e7eb;
-    margin-bottom: 24px;
-    padding: 0;
-    display: flex;
-    gap: 4px;
-}
-.leorickey-plugin-page .nav-tab {
-    background: transparent;
-    border: none;
-    color: #6b7280;
-    padding: 12px 18px;
-    font-weight: 600;
-    font-size: 13px;
-    margin: 0;
-    border-radius: 8px 8px 0 0;
-    text-decoration: none;
-    transition: color .2s, background .2s;
-}
-.leorickey-plugin-page .nav-tab:hover { color: #4f46e5; background: #f5f5ff; }
-.leorickey-plugin-page .nav-tab.nav-tab-active {
-    color: #4f46e5;
-    background: #f5f5ff;
-    box-shadow: inset 0 -2px 0 #4f46e5;
-}
-
-/* ===== Panels ===== */
-.leorickey-plugin-page .tab-content {
-    display: none;
-    background: #fff;
-    padding: 18px 20px;
-    border-radius: 10px;
-    border: 1px solid #eceef1;
-    box-shadow: 0 1px 2px rgba(16,24,40,.04);
-}
-.leorickey-plugin-page .tab-content.active {
-    display: block;
-    animation: leorickey-fade-in .2s ease-in-out;
-}
-@keyframes leorickey-fade-in {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
 /* ===== Form fields ===== */
 .leorickey-plugin-page .form-table {
     background: transparent;
@@ -326,8 +281,6 @@
 .leorickey-sidebar-nav .leorickey-side-tab.active { background: #4f46e5; color: #fff; }
 
 .leorickey-dashboard-content { flex: 1; min-width: 0; }
-.leorickey-dashboard-content .tab-content { display: none; }
-.leorickey-dashboard-content .tab-content.active { display: block; animation: leorickey-fade-in .2s ease-in-out; }
 
 @media (max-width: 900px) {
     .leorickey-dashboard-shell { flex-direction: column; }
@@ -473,8 +426,6 @@
 }
 .leorickey-thread-msg.leorickey-thread-user { background: #eef2ff; }
 .leorickey-thread-msg.leorickey-thread-assistant { background: #fff; border: 1px solid #eee; }
-.leorickey-sessions-subtable { margin: 4px 0; }
-.leorickey-sessions-subtable code { font-size: 11px; color: #6b7280; }
 
 /* ===== Knowledge Base - categories/articles accordion ===== */
 .leorickey-kb-accordion-item {

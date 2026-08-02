@@ -17,7 +17,7 @@ class Leorickey_Error_Logger {
         $wpdb->insert($wpdb->prefix . 'leorickey_error_log', array(
             'severity' => $severity,
             'source' => sanitize_text_field((string) $source),
-            'message' => sanitize_textarea_field((string) $message),
+            'message' => sanitize_textarea_field(self::redact_text((string) $message)),
             'context' => !empty($safe_context) ? wp_json_encode($safe_context) : '',
         ));
     }
@@ -30,20 +30,39 @@ class Leorickey_Error_Logger {
     private static function redact($context) {
         if (!is_array($context)) { return array(); }
         foreach ($context as $key => $value) {
+            $is_sensitive_key = false;
             foreach (self::$redact_keys as $redact_key) {
                 if (stripos((string) $key, $redact_key) !== false) {
-                    $value = '[redacted]';
+                    $is_sensitive_key = true;
                     break;
                 }
             }
-            if (is_string($value) && mb_strlen($value) > 500) {
-                $value = mb_substr($value, 0, 500) . '…';
+            if ($is_sensitive_key) {
+                $value = '[redacted]';
+            } elseif (is_string($value)) {
+                $value = self::redact_text($value);
+                if (mb_strlen($value) > 500) { $value = mb_substr($value, 0, 500) . '…'; }
             } elseif (is_array($value)) {
                 $value = self::redact($value);
             }
             $context[$key] = $value;
         }
         return $context;
+    }
+
+    /**
+     * Free-text values (error messages, raw API response bodies bubbled
+     * up in some pre-existing WP_Error messages) aren't caught by the
+     * key-based redact() above, since there's no key at all - this scans
+     * the text itself for anything key/token/secret-shaped, so a
+     * credential can never reach the Error Logs table even if it ends up
+     * embedded in a message string rather than passed as structured
+     * context.
+     */
+    private static function redact_text($text) {
+        $text = preg_replace('/sk-[A-Za-z0-9_-]{8,}/', '[redacted]', $text);
+        $text = preg_replace('/\b(Bearer\s+)[A-Za-z0-9._-]{8,}/i', '$1[redacted]', $text);
+        return $text;
     }
 
     /**
