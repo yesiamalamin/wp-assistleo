@@ -615,14 +615,7 @@ jQuery(document).ready(function($) {
     // Duplicate message cleanup function removed (was agent-specific)
     
     // Live agent functionality has been removed
-    
-    function scrollToBottom() {
-        const chatBody = $('.leorickey-chat-body');
-        if (chatBody.length) {
-            chatBody.scrollTop(chatBody[0].scrollHeight);
-        }
-    }
-    
+
     // Override the main chat message sending to intercept messages when in agent mode
     function addUserMessage(message) {
         $('.leorickey-chat-body').append(`

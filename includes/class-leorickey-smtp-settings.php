@@ -84,6 +84,11 @@ class Leorickey_SMTP_Settings {
         ?>
         <div class="wrap leorickey-plugin-page leorickey-smtp-wrapper">
             <h1>SMTP Settings <span class="leorickey-version-badge">v<?php echo esc_html(LEORICKEY_VERSION); ?></span></h1>
+            <div class="leorickey-dashboard-shell">
+                <?php Leorickey_Admin_Settings::render_nav_sidebar('leorickey-smtp-settings'); ?>
+                <div class="leorickey-dashboard-content">
+                <div class="tab-content active">
+
             <form method="post" action="options.php">
                 <?php
                 settings_fields('leorickey_smtp_options');
@@ -91,13 +96,17 @@ class Leorickey_SMTP_Settings {
                 submit_button();
                 ?>
             </form>
-            
+
             <div class="smtp-test-section" style="margin-top: 20px;">
                 <h2>Test SMTP Configuration</h2>
                 <input type="email" id="test_email" placeholder="Enter test email address" class="regular-text">
                 <button type="button" id="send_test_email" class="button button-primary">Send Test Email</button>
                 <span class="spinner" style="float:none;margin-left:10px;"></span>
                 <div id="test-result" style="margin-top:10px;"></div>
+            </div>
+
+                </div>
+                </div>
             </div>
         </div>
         <script>

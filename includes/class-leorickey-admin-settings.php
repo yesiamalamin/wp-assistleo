@@ -38,27 +38,16 @@ class Leorickey_Admin_Settings {
         <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
             <h1><?php echo esc_html( get_admin_page_title() ); ?> <span class="leorickey-version-badge">v<?php echo esc_html($this->version); ?></span></h1>
             <div class="leorickey-dashboard-shell">
-                <nav class="leorickey-sidebar-nav">
-                    <a href="#tab-dashboard" class="leorickey-side-tab active" data-tab="tab-dashboard"><span class="dashicons dashicons-dashboard"></span> <?php _e('Dashboard', 'leorickey'); ?></a>
-                    <a href="#tab-1" class="leorickey-side-tab" data-tab="tab-1"><span class="dashicons dashicons-admin-generic"></span> <?php _e('AI Settings', 'leorickey'); ?></a>
-                    <a href="#tab-3" class="leorickey-side-tab" data-tab="tab-3"><span class="dashicons dashicons-format-chat"></span> <?php _e('Chat Widget', 'leorickey'); ?></a>
-                    <a href="#tab-5" class="leorickey-side-tab" data-tab="tab-5"><span class="dashicons dashicons-admin-appearance"></span> <?php _e('Appearance', 'leorickey'); ?></a>
-                    <a href="#tab-conversations" class="leorickey-side-tab" data-tab="tab-conversations"><span class="dashicons dashicons-format-status"></span> <?php _e('Conversations', 'leorickey'); ?></a>
-                    <a href="#tab-analytics" class="leorickey-side-tab" data-tab="tab-analytics"><span class="dashicons dashicons-chart-bar"></span> <?php _e('Analytics', 'leorickey'); ?></a>
-                    <?php if (current_user_can('manage_leorickey_training')): ?>
-                    <a href="#tab-training" class="leorickey-side-tab" data-tab="tab-training"><span class="dashicons dashicons-welcome-learn-more"></span> <?php _e('Training', 'leorickey'); ?></a>
-                    <?php endif; ?>
-                    <a href="#tab-2" class="leorickey-side-tab" data-tab="tab-2"><span class="dashicons dashicons-admin-links"></span> <?php _e('Integrations', 'leorickey'); ?></a>
-                    <a href="#tab-4" class="leorickey-side-tab" data-tab="tab-4"><span class="dashicons dashicons-email-alt"></span> <?php _e('Forms', 'leorickey'); ?></a>
-                    <a href="#tab-tools" class="leorickey-side-tab" data-tab="tab-tools"><span class="dashicons dashicons-admin-tools"></span> <?php _e('Tools', 'leorickey'); ?></a>
-                </nav>
+                <?php self::render_nav_sidebar('tab-dashboard'); ?>
                 <div class="leorickey-dashboard-content">
                     <div id="tab-dashboard" class="tab-content active"><?php $this->render_dashboard_tab(); ?></div>
+                    <div id="tab-home-screen" class="tab-content"><?php $this->render_home_screen_tab(); ?></div>
                     <div id="tab-conversations" class="tab-content"><?php $this->render_conversations_tab(); ?></div>
                     <div id="tab-analytics" class="tab-content"><?php $this->render_analytics_tab(); ?></div>
                     <?php if (current_user_can('manage_leorickey_training')): ?>
                     <div id="tab-training" class="tab-content"><?php $this->render_training_tab(); ?></div>
                     <?php endif; ?>
+                    <div id="tab-error-logs" class="tab-content"><?php $this->render_error_logs_tab(); ?></div>
                     <form method="post" action="options.php">
                     <?php settings_fields( 'leorickey_option_group' );?>
                     <div id="tab-1" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-api' ); ?></div>
@@ -75,6 +64,83 @@ class Leorickey_Admin_Settings {
         </div>
         <?php
     }
+
+    /**
+     * Single source of truth for the plugin's unified admin navigation
+     * (see PROJECT_SPEC.md "Final Admin Navigation"). Shared by this
+     * tabbed settings page AND the separate Users/SMTP admin pages so
+     * the same sidebar - and the same active/highlighted item - renders
+     * consistently everywhere. 'tab' items are #id sections within THIS
+     * page; 'link' items are their own separate WordPress admin pages.
+     */
+    public static function get_nav_items() {
+        return array(
+            array('id' => 'tab-dashboard',           'label' => __('Dashboard', 'leorickey'),      'icon' => 'dashicons-dashboard',          'type' => 'tab'),
+            array('id' => 'tab-1',                    'label' => __('AI Settings', 'leorickey'),    'icon' => 'dashicons-admin-generic',      'type' => 'tab'),
+            array('id' => 'tab-3',                    'label' => __('Chat Widget', 'leorickey'),    'icon' => 'dashicons-format-chat',        'type' => 'tab'),
+            // Not part of PROJECT_SPEC's nav list (its settings conceptually
+            // belong under Chat Widget) - kept as its own item for now so
+            // the existing Appearance settings stay reachable without
+            // relocating/redesigning that settings content.
+            array('id' => 'tab-5',                    'label' => __('Appearance', 'leorickey'),     'icon' => 'dashicons-admin-appearance',   'type' => 'tab'),
+            array('id' => 'tab-home-screen',          'label' => __('Home Screen', 'leorickey'),    'icon' => 'dashicons-admin-home',         'type' => 'tab'),
+            array('id' => 'tab-training',             'label' => __('Knowledge Base', 'leorickey'), 'icon' => 'dashicons-welcome-learn-more', 'type' => 'tab', 'capability' => 'manage_leorickey_training'),
+            array('id' => 'tab-conversations',        'label' => __('Conversations', 'leorickey'),  'icon' => 'dashicons-format-status',      'type' => 'tab'),
+            array('id' => 'tab-analytics',            'label' => __('Analytics', 'leorickey'),      'icon' => 'dashicons-chart-bar',          'type' => 'tab'),
+            array('id' => 'tab-2',                    'label' => __('Integrations', 'leorickey'),   'icon' => 'dashicons-admin-links',        'type' => 'tab'),
+            array('id' => 'tab-4',                    'label' => __('Forms', 'leorickey'),          'icon' => 'dashicons-email-alt',          'type' => 'tab'),
+            array('id' => 'leorickey-user-list',      'label' => __('Users', 'leorickey'),          'icon' => 'dashicons-groups',             'type' => 'link', 'page' => 'leorickey-user-list'),
+            array('id' => 'leorickey-smtp-settings',  'label' => __('SMTP', 'leorickey'),           'icon' => 'dashicons-email',              'type' => 'link', 'page' => 'leorickey-smtp-settings'),
+            array('id' => 'tab-error-logs',           'label' => __('Error Logs', 'leorickey'),     'icon' => 'dashicons-warning',            'type' => 'tab'),
+            array('id' => 'tab-tools',                'label' => __('Tools', 'leorickey'),          'icon' => 'dashicons-admin-tools',        'type' => 'tab'),
+        );
+    }
+
+    /**
+     * Renders the shared sidebar. $active_id sets which item has the
+     * "active" class on initial page load (the pre-JS default). On the
+     * tabbed settings page, admin-script.js re-syncs the active tab from
+     * the URL hash after load so links from other pages land correctly.
+     */
+    public static function render_nav_sidebar($active_id = 'tab-dashboard') {
+        $tabs_url = admin_url('admin.php?page=' . LEORICKEY_PLUGIN_NAME);
+        echo '<nav class="leorickey-sidebar-nav">';
+        foreach (self::get_nav_items() as $item) {
+            if (!empty($item['capability']) && !current_user_can($item['capability'])) { continue; }
+            $href = ($item['type'] === 'link') ? admin_url('admin.php?page=' . $item['page']) : ($tabs_url . '#' . $item['id']);
+            $active_class = ($item['id'] === $active_id) ? ' active' : '';
+            printf(
+                '<a href="%s" class="leorickey-side-tab%s" data-tab="%s"><span class="dashicons %s"></span> %s</a>',
+                esc_url($href),
+                esc_attr($active_class),
+                esc_attr($item['id']),
+                esc_attr($item['icon']),
+                esc_html($item['label'])
+            );
+        }
+        echo '</nav>';
+    }
+
+    /**
+     * Placeholder for PROJECT_SPEC's "Home Screen" nav entry - settings
+     * for this page are a separate, not-yet-implemented task. This only
+     * ensures the nav item has somewhere valid to load.
+     */
+    private function render_home_screen_tab() {
+        echo '<div class="leorickey-card"><h2>' . esc_html__('Home Screen', 'leorickey') . '</h2>';
+        echo '<p class="description">' . esc_html__('Home Screen configuration is not implemented yet.', 'leorickey') . '</p></div>';
+    }
+
+    /**
+     * Placeholder for PROJECT_SPEC's "Error Logs" nav entry - log
+     * storage/viewing is a separate, not-yet-implemented task. This only
+     * ensures the nav item has somewhere valid to load.
+     */
+    private function render_error_logs_tab() {
+        echo '<div class="leorickey-card"><h2>' . esc_html__('Error Logs', 'leorickey') . '</h2>';
+        echo '<p class="description">' . esc_html__('Error Logs are not implemented yet.', 'leorickey') . '</p></div>';
+    }
+
     /**
      * Dashboard tab - real numbers pulled from the plugin's own tables,
      * not placeholder/fake stats. Gives an at-a-glance health check.

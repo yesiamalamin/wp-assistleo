@@ -45,7 +45,6 @@ class Leorickey_load {
         ));
         $options=get_option('leorickey_options');
         $contact_info=['phone'=>$options['phone_number'] ?? '','email'=>$options['email_address'] ?? '','whatsapp'=>$options['whatsapp_number'] ?? '','social'=>$options['social_links'] ?? []];
-        $options=get_option('leorickey_options');
         $agent_image=isset($options['agent_image']) ? $options['agent_image'] : '';
         $chatbot_image=isset($options['chatbot_image']) ? $options['chatbot_image'] : '';
         $chatbox_main_header_title=isset($options['chatbox_main_header_title']) ? $options['chatbox_main_header_title'] : '';

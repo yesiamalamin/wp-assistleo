@@ -59,7 +59,11 @@ class Leorickey_User_List {
         ?>
         <div class="wrap leorickey-plugin-page leorickey-userlist-wrapper">
             <h1 class="wp-heading-inline">User List <span class="leorickey-version-badge">v<?php echo esc_html(LEORICKEY_VERSION); ?></span></h1>
-            
+            <div class="leorickey-dashboard-shell">
+                <?php Leorickey_Admin_Settings::render_nav_sidebar('leorickey-user-list'); ?>
+                <div class="leorickey-dashboard-content">
+                <div class="tab-content active">
+
             <div class="tablenav top">
                 <button type="button" id="export-users" class="button">
                     Export to CSV
@@ -104,6 +108,10 @@ class Leorickey_User_List {
                     </div>
                 </div>
             <?php endif; ?>
+
+                </div>
+                </div>
+            </div>
         </div>
 
         <script>

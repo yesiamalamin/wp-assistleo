@@ -1,14 +1,36 @@
 jQuery(document).ready(function ($) {
     "use strict";
 
-    $(".leorickey-sidebar-nav .leorickey-side-tab").on("click", function (e) {
-        e.preventDefault();
-        var target = $(this).data("tab");
+    // Switches to the tab-content with the given id, if it exists on the
+    // CURRENT page. Returns false for nav items that live on a different
+    // admin page (Users/SMTP), so those clicks fall through to a normal
+    // link navigation instead of being (silently) swallowed.
+    function activateTab(target) {
+        if (!target || !$("#" + target).length) { return false; }
         $(".leorickey-side-tab").removeClass("active");
-        $(this).addClass("active");
+        $('.leorickey-side-tab[data-tab="' + target + '"]').addClass("active");
         $(".leorickey-dashboard-content .tab-content").removeClass("active");
         $("#" + target).addClass("active");
+        return true;
+    }
+
+    $(".leorickey-sidebar-nav .leorickey-side-tab").on("click", function (e) {
+        var target = $(this).data("tab");
+        if (activateTab(target)) {
+            e.preventDefault();
+            if (window.history && history.replaceState) {
+                history.replaceState(null, "", "#" + target);
+            }
+        }
     });
+
+    // Deep-link support: land on the right tab when arriving via a nav
+    // link from a different admin page (e.g. clicking "AI Settings" while
+    // on the Users page reloads this page with #tab-1 in the URL).
+    var initialTab = window.location.hash.replace("#", "");
+    if (initialTab) {
+        activateTab(initialTab);
+    }
 
     $(document).on("click", ".leorickey-view-thread-btn", function () {
         var targetId = $(this).data("target");
@@ -40,7 +62,6 @@ jQuery(document).ready(function ($) {
     $(document).on("change input", "[data-preview]", updateLivePreview);
     updateLivePreview();
 
-    // --- Training tab ---
     // --- Training tab ---
     $(document).on("click", "#leorickey-train-url-btn", function () {
         var url = $("#leorickey-training-url").val().trim();
