@@ -212,7 +212,12 @@ class Leorickey_Admin_Settings {
                         submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true); ?>
                     </form>
                     <?php endif; ?>
-                    <?php $this->render_training_tab(); ?>
+                    <?php
+                    $kb = new Leorickey_Knowledge_Base();
+                    $kb->render_manager();
+                    $kb->render_upload_card();
+                    $this->render_training_tab();
+                    ?>
                 </div>
             </div>
         </div>
@@ -286,13 +291,43 @@ class Leorickey_Admin_Settings {
     }
 
     /**
-     * Error Logs - no capture mechanism exists anywhere in the plugin
-     * yet (nothing writes error entries today), so this is a structural
-     * shell only: the retention setting and an honest empty state.
-     * Actually recording errors is business logic for a later phase.
+     * Error Logs - populated by Leorickey_Error_Logger::log(), called
+     * from existing failure branches (OpenAI request errors, SMTP send
+     * failures, form submission failures) that previously only wrote to
+     * PHP's own error_log(). Auto Cleanup runs daily via the
+     * 'leorickey_error_log_cleanup' cron, honoring the retention setting
+     * below.
      */
     public function render_error_logs_page() {
         settings_errors();
+        global $wpdb;
+        $table = $wpdb->prefix . 'leorickey_error_log';
+
+        $search = isset($_GET['err_search']) ? sanitize_text_field(wp_unslash($_GET['err_search'])) : '';
+        $severity = isset($_GET['err_severity']) ? sanitize_text_field(wp_unslash($_GET['err_severity'])) : '';
+        $date_from = isset($_GET['err_date_from']) ? sanitize_text_field(wp_unslash($_GET['err_date_from'])) : '';
+        $date_to = isset($_GET['err_date_to']) ? sanitize_text_field(wp_unslash($_GET['err_date_to'])) : '';
+        $paged = isset($_GET['err_paged']) ? max(1, (int) $_GET['err_paged']) : 1;
+        $per_page = 25;
+
+        $where = array('1=1');
+        $params = array();
+        if (!empty($search)) {
+            $where[] = '(message LIKE %s OR source LIKE %s)';
+            $like = '%' . $wpdb->esc_like($search) . '%';
+            array_push($params, $like, $like);
+        }
+        if (!empty($severity)) { $where[] = 'severity = %s'; $params[] = $severity; }
+        if (!empty($date_from)) { $where[] = 'created_at >= %s'; $params[] = $date_from . ' 00:00:00'; }
+        if (!empty($date_to)) { $where[] = 'created_at <= %s'; $params[] = $date_to . ' 23:59:59'; }
+        $where_sql = implode(' AND ', $where);
+
+        $count_sql = "SELECT COUNT(*) FROM $table WHERE $where_sql";
+        $total = (int) (empty($params) ? $wpdb->get_var($count_sql) : $wpdb->get_var($wpdb->prepare($count_sql, $params)));
+
+        $list_sql = "SELECT * FROM $table WHERE $where_sql ORDER BY created_at DESC LIMIT %d OFFSET %d";
+        $list_params = array_merge($params, array($per_page, ($paged - 1) * $per_page));
+        $rows = $wpdb->get_results($wpdb->prepare($list_sql, $list_params));
         ?>
         <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
             <?php $this->page_header(__('Error Logs', 'leorickey')); ?>
@@ -301,8 +336,46 @@ class Leorickey_Admin_Settings {
                 <div class="leorickey-dashboard-content">
                     <div class="leorickey-card">
                         <h2><?php esc_html_e('Error Log', 'leorickey'); ?></h2>
-                        <p class="description"><?php esc_html_e('Search, severity filter, date filter, export, and delete controls will appear here once error logging is recorded.', 'leorickey'); ?></p>
-                        <p class="description"><?php esc_html_e('No errors have been logged.', 'leorickey'); ?></p>
+                        <form method="get" class="leorickey-ai-back-cols" style="flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+                            <input type="hidden" name="page" value="leorickey-error-logs" />
+                            <input type="search" name="err_search" value="<?php echo esc_attr($search); ?>" placeholder="<?php esc_attr_e('Search message/source…', 'leorickey'); ?>" />
+                            <select name="err_severity">
+                                <option value=""><?php esc_html_e('All Severities', 'leorickey'); ?></option>
+                                <?php foreach (['error' => 'Error', 'warning' => 'Warning', 'info' => 'Info'] as $val => $label): ?>
+                                    <option value="<?php echo esc_attr($val); ?>" <?php selected($severity, $val); ?>><?php echo esc_html($label); ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                            <input type="date" name="err_date_from" value="<?php echo esc_attr($date_from); ?>" />
+                            <input type="date" name="err_date_to" value="<?php echo esc_attr($date_to); ?>" />
+                            <button type="submit" class="button"><?php esc_html_e('Filter', 'leorickey'); ?></button>
+                            <button type="button" class="button" id="leorickey-errlog-export-csv-btn"><?php esc_html_e('Export CSV', 'leorickey'); ?></button>
+                            <button type="button" class="button" id="leorickey-errlog-delete-all-btn"><?php esc_html_e('Delete All Matching', 'leorickey'); ?></button>
+                        </form>
+                        <?php if (empty($rows)): ?>
+                            <p class="description"><?php esc_html_e('No errors have been logged.', 'leorickey'); ?></p>
+                        <?php else: ?>
+                        <table class="wp-list-table widefat fixed striped">
+                            <thead><tr><th><?php esc_html_e('Time', 'leorickey'); ?></th><th><?php esc_html_e('Severity', 'leorickey'); ?></th><th><?php esc_html_e('Source', 'leorickey'); ?></th><th><?php esc_html_e('Message', 'leorickey'); ?></th><th></th></tr></thead>
+                            <tbody>
+                            <?php foreach ($rows as $r): ?>
+                                <tr data-id="<?php echo esc_attr($r->id); ?>">
+                                    <td><?php echo esc_html($r->created_at); ?></td>
+                                    <td><span class="leorickey-stat-value <?php echo $r->severity === 'error' ? 'is-bad' : ($r->severity === 'warning' ? 'is-warn' : ''); ?>" style="font-size:12px;padding:2px 8px;"><?php echo esc_html(ucfirst($r->severity)); ?></span></td>
+                                    <td><?php echo esc_html($r->source); ?></td>
+                                    <td><?php echo esc_html(mb_strimwidth($r->message, 0, 150, '...')); ?></td>
+                                    <td><button type="button" class="button button-small leorickey-errlog-delete-btn" data-id="<?php echo esc_attr($r->id); ?>"><?php esc_html_e('Delete', 'leorickey'); ?></button></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                        <?php
+                        $total_pages = (int) ceil($total / $per_page);
+                        if ($total_pages > 1) {
+                            echo '<div class="tablenav-pages" style="margin-top:12px;">';
+                            echo paginate_links(array('base' => add_query_arg('err_paged', '%#%'), 'format' => '', 'prev_text' => '«', 'next_text' => '»', 'total' => $total_pages, 'current' => $paged));
+                            echo '</div>';
+                        }
+                        endif; ?>
                     </div>
                     <div class="leorickey-card">
                         <h2><?php esc_html_e('Auto Cleanup', 'leorickey'); ?></h2>
@@ -330,6 +403,7 @@ class Leorickey_Admin_Settings {
                     $this->render_maintenance_card();
                     $this->render_backup_import_card();
                     $this->render_system_information();
+                    $this->render_debug_info();
                     ?>
                 </div>
             </div>
@@ -586,6 +660,36 @@ class Leorickey_Admin_Settings {
     }
 
     /**
+     * Plain diagnostic display, not a settings form - shows whether
+     * WP_DEBUG/this plugin's own Debug Mode are on and basic PHP limits,
+     * so an admin/support request doesn't need server access to check.
+     * Never shown to visitors; this page already requires manage_options.
+     */
+    private function render_debug_info() {
+        $options = get_option('leorickey_options');
+        $debug_mode = isset($options['debug_mode']) && $options['debug_mode'] === 'yes';
+        $wp_debug = defined('WP_DEBUG') && WP_DEBUG;
+        $rows = [
+            __('Plugin Debug Mode', 'leorickey') => $debug_mode ? __('Enabled', 'leorickey') : __('Disabled', 'leorickey'),
+            'WP_DEBUG' => $wp_debug ? __('Enabled', 'leorickey') : __('Disabled', 'leorickey'),
+            __('PHP Memory Limit', 'leorickey') => ini_get('memory_limit'),
+            __('PHP Max Execution Time', 'leorickey') => ini_get('max_execution_time') . 's',
+            __('PHP Upload Max Filesize', 'leorickey') => ini_get('upload_max_filesize'),
+            __('WP Cron', 'leorickey') => (defined('DISABLE_WP_CRON') && DISABLE_WP_CRON) ? __('Disabled', 'leorickey') : __('Enabled', 'leorickey'),
+        ];
+        ?>
+        <div class="leorickey-card">
+            <h2><?php esc_html_e('Debug Info', 'leorickey'); ?></h2>
+            <table class="wp-list-table widefat fixed striped"><tbody>
+            <?php foreach ($rows as $label => $value): ?>
+                <tr><td style="width:220px;"><b><?php echo esc_html($label); ?></b></td><td><?php echo esc_html($value); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+        </div>
+        <?php
+    }
+
+    /**
      * Self-diagnostic checklist: table existence, expected columns, and
      * whether ANY visitor has ever actually been identified (the
      * precondition for chat history to save at all). This turns "chat
@@ -597,11 +701,16 @@ class Leorickey_Admin_Settings {
         $checks = [];
 
         $tables = [
-            'leorickey_chat_users' => ['name', 'email', 'profession'],
-            'leorickey_chat_history' => ['identifier', 'session_id', 'role', 'message', 'created_at'],
+            'leorickey_chat_users' => ['name', 'email', 'profession', 'country', 'device', 'browser', 'last_visit'],
+            'leorickey_chat_history' => ['identifier', 'session_id', 'role', 'message', 'feature', 'token_usage', 'response_time_ms', 'created_at'],
             'leorickey_feedback' => ['identifier', 'rating'],
-            'leorickey_training_data' => ['question', 'answer'],
+            'leorickey_training_data' => ['question', 'answer', 'content_hash'],
             'leorickey_content_gaps' => ['topic', 'category'],
+            'leorickey_conversations' => ['identifier', 'session_id', 'feature', 'ai_summary', 'is_important', 'admin_notes'],
+            'leorickey_kb_categories' => ['name', 'slug'],
+            'leorickey_kb_articles' => ['title', 'content', 'status', 'content_hash'],
+            'leorickey_email_log' => ['to_email', 'status'],
+            'leorickey_error_log' => ['severity', 'source', 'message'],
         ];
         foreach ($tables as $table_suffix => $expected_columns) {
             $table = $wpdb->prefix . $table_suffix;
@@ -642,92 +751,130 @@ class Leorickey_Admin_Settings {
     }
 
     /**
-     * Conversations tab - shows every visitor who has a persistent
-     * message history, with a quick way to read the actual thread. Uses
-     * the leorickey_chat_history + leorickey_chat_users tables that were
-     * already being written to, just never had a viewer before.
+     * Conversations tab - one row per (visitor, session), backed by the
+     * leorickey_conversations aggregate table (Leorickey_Conversations),
+     * with full search/date/visitor/email/feature/feedback filtering,
+     * mark-important, admin notes, AI summary, and export.
      */
     private function render_conversations_tab() {
-        global $wpdb;
-        $history_table = $wpdb->prefix . 'leorickey_chat_history';
-        $users_table = $wpdb->prefix . 'leorickey_chat_users';
-
-        $rows = $wpdb->get_results(
-            "SELECT h.identifier, COUNT(*) as message_count, COUNT(DISTINCT h.session_id) as session_count, MAX(h.created_at) as last_activity, MAX(u.name) as name
-             FROM $history_table h
-             LEFT JOIN $users_table u ON u.email = h.identifier
-             GROUP BY h.identifier
-             ORDER BY last_activity DESC
-             LIMIT 50"
+        $manager = new Leorickey_Conversations();
+        $args = array(
+            'search' => isset($_GET['conv_search']) ? sanitize_text_field(wp_unslash($_GET['conv_search'])) : '',
+            'visitor' => isset($_GET['conv_visitor']) ? sanitize_text_field(wp_unslash($_GET['conv_visitor'])) : '',
+            'email' => isset($_GET['conv_email']) ? sanitize_text_field(wp_unslash($_GET['conv_email'])) : '',
+            'feature' => isset($_GET['conv_feature']) ? sanitize_text_field(wp_unslash($_GET['conv_feature'])) : '',
+            'feedback' => isset($_GET['conv_feedback']) ? sanitize_text_field(wp_unslash($_GET['conv_feedback'])) : '',
+            'date_from' => isset($_GET['conv_date_from']) ? sanitize_text_field(wp_unslash($_GET['conv_date_from'])) : '',
+            'date_to' => isset($_GET['conv_date_to']) ? sanitize_text_field(wp_unslash($_GET['conv_date_to'])) : '',
         );
+        $paged = isset($_GET['conv_paged']) ? max(1, (int) $_GET['conv_paged']) : 1;
+        $per_page = 20;
+        $query_args = array_merge($args, array('limit' => $per_page, 'offset' => ($paged - 1) * $per_page));
 
-        echo '<div class="leorickey-card"><h2>' . esc_html__('Recent Conversations', 'leorickey') . '</h2>';
+        $total = $manager->count_conversations($args);
+        $rows = $manager->query_conversations($query_args);
+
+        echo '<div class="leorickey-card">';
+        echo '<h2>' . esc_html__('Conversations', 'leorickey') . '</h2>';
+        ?>
+        <form method="get" class="leorickey-ai-back-cols" style="flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+            <input type="hidden" name="page" value="leorickey-conversations" />
+            <input type="search" name="conv_search" value="<?php echo esc_attr($args['search']); ?>" placeholder="<?php esc_attr_e('Search…', 'leorickey'); ?>" />
+            <input type="text" name="conv_visitor" value="<?php echo esc_attr($args['visitor']); ?>" placeholder="<?php esc_attr_e('Visitor name', 'leorickey'); ?>" />
+            <input type="text" name="conv_email" value="<?php echo esc_attr($args['email']); ?>" placeholder="<?php esc_attr_e('Email', 'leorickey'); ?>" />
+            <select name="conv_feature">
+                <option value=""><?php esc_html_e('All Features', 'leorickey'); ?></option>
+                <?php foreach (['chat' => 'Chat', 'jobs' => 'Jobs', 'cv' => 'CV', 'interview_ai' => 'Interview'] as $val => $label): ?>
+                    <option value="<?php echo esc_attr($val); ?>" <?php selected($args['feature'], $val); ?>><?php echo esc_html($label); ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select name="conv_feedback">
+                <option value=""><?php esc_html_e('Any Feedback', 'leorickey'); ?></option>
+                <option value="up" <?php selected($args['feedback'], 'up'); ?>><?php esc_html_e('👍 Positive', 'leorickey'); ?></option>
+                <option value="down" <?php selected($args['feedback'], 'down'); ?>><?php esc_html_e('👎 Negative', 'leorickey'); ?></option>
+            </select>
+            <input type="date" name="conv_date_from" value="<?php echo esc_attr($args['date_from']); ?>" />
+            <input type="date" name="conv_date_to" value="<?php echo esc_attr($args['date_to']); ?>" />
+            <button type="submit" class="button"><?php esc_html_e('Filter', 'leorickey'); ?></button>
+            <button type="button" class="button" id="leorickey-conv-export-csv-btn"><?php esc_html_e('Export CSV', 'leorickey'); ?></button>
+        </form>
+        <?php
         if (empty($rows)) {
-            echo '<p class="description">' . esc_html__('No conversations have been logged yet. This fills in once a logged-in or identified visitor starts chatting.', 'leorickey') . '</p></div>';
+            echo '<p class="description">' . esc_html__('No conversations match these filters yet.', 'leorickey') . '</p></div>';
             return;
         }
-        echo '<table class="wp-list-table widefat fixed striped">';
-        echo '<thead><tr><th>' . esc_html__('Visitor', 'leorickey') . '</th><th>' . esc_html__('Identifier', 'leorickey') . '</th><th>' . esc_html__('Sessions', 'leorickey') . '</th><th>' . esc_html__('Messages', 'leorickey') . '</th><th>' . esc_html__('Last Activity', 'leorickey') . '</th><th></th></tr></thead><tbody>';
+        echo '<table class="wp-list-table widefat fixed striped"><thead><tr>'
+            . '<th>' . esc_html__('Visitor', 'leorickey') . '</th><th>' . esc_html__('Feature', 'leorickey') . '</th><th>' . esc_html__('Messages', 'leorickey') . '</th><th>' . esc_html__('Feedback', 'leorickey') . '</th><th>' . esc_html__('Last Activity', 'leorickey') . '</th><th></th></tr></thead><tbody>';
         foreach ($rows as $row) {
-            $visitor_id = 'leorickey-sessions-' . md5($row->identifier);
-            echo '<tr>';
-            echo '<td>' . esc_html($row->name ?: '—') . '</td>';
-            echo '<td>' . esc_html($row->identifier) . '</td>';
-            echo '<td>' . esc_html($row->session_count) . '</td>';
-            echo '<td>' . esc_html($row->message_count) . '</td>';
+            $dom_id = 'leorickey-conv-' . (int) $row->id;
+            $pdf_url = wp_nonce_url(admin_url('admin-post.php?action=leorickey_export_conversation_pdf&id=' . (int) $row->id), 'leorickey_export_conversation_pdf');
+            echo '<tr' . ($row->is_important ? ' style="background:#fffbeb;"' : '') . '>';
+            echo '<td>' . esc_html($row->visitor_name ?: $row->identifier) . ($row->visitor_email ? '<br><small>' . esc_html($row->visitor_email) . '</small>' : '') . '</td>';
+            echo '<td>' . esc_html($row->feature ?: '—') . '</td>';
+            echo '<td>' . esc_html($row->total_messages) . '</td>';
+            echo '<td>👍 ' . esc_html($row->feedback_up) . ' &nbsp; 👎 ' . esc_html($row->feedback_down) . '</td>';
             echo '<td>' . esc_html($row->last_activity) . '</td>';
-            echo '<td><button type="button" class="button leorickey-view-thread-btn" data-target="' . esc_attr($visitor_id) . '">' . esc_html__('View Sessions', 'leorickey') . '</button></td>';
+            echo '<td><button type="button" class="button button-small leorickey-view-thread-btn" data-target="' . esc_attr($dom_id) . '">' . esc_html__('View', 'leorickey') . '</button></td>';
             echo '</tr>';
-            echo '<tr id="' . esc_attr($visitor_id) . '" class="leorickey-thread-row" style="display:none;"><td colspan="6">';
-            $this->render_visitor_sessions($row->identifier);
+            echo '<tr id="' . esc_attr($dom_id) . '" class="leorickey-thread-row" style="display:none;"><td colspan="6">';
+            $this->render_conversation_details($row, $pdf_url);
             echo '</td></tr>';
         }
-        echo '</tbody></table></div>';
+        echo '</tbody></table>';
+
+        $total_pages = (int) ceil($total / $per_page);
+        if ($total_pages > 1) {
+            echo '<div class="tablenav-pages" style="margin-top:12px;">';
+            echo paginate_links(array(
+                'base' => add_query_arg('conv_paged', '%#%'),
+                'format' => '', 'prev_text' => '«', 'next_text' => '»',
+                'total' => $total_pages, 'current' => $paged,
+            ));
+            echo '</div>';
+        }
+        echo '</div>';
     }
 
     /**
-     * One visitor's sessions - each with when it started, when it last
-     * had activity, and how many messages, expandable to the full
-     * transcript for that specific session.
+     * Expandable detail row: full transcript, AI summary (with a manual
+     * generate button), admin notes, mark-important, export PDF, delete.
      */
-    private function render_visitor_sessions($identifier) {
+    private function render_conversation_details($row, $pdf_url) {
         global $wpdb;
-        $history_table = $wpdb->prefix . 'leorickey_chat_history';
-        $sessions = $wpdb->get_results($wpdb->prepare(
-            "SELECT session_id, COUNT(*) as message_count, MIN(created_at) as started_at, MAX(created_at) as ended_at
-             FROM $history_table WHERE identifier = %s GROUP BY session_id ORDER BY started_at DESC LIMIT 30",
-            $identifier
+        $messages = $wpdb->get_results($wpdb->prepare(
+            "SELECT role, message, created_at, token_usage, response_time_ms FROM {$wpdb->prefix}leorickey_chat_history WHERE identifier = %s AND session_id = %s ORDER BY id ASC LIMIT 200",
+            $row->identifier, $row->session_id
         ));
-        if (empty($sessions)) {
-            echo '<p class="description">' . esc_html__('No sessions found.', 'leorickey') . '</p>';
-            return;
-        }
-        echo '<table class="wp-list-table widefat fixed striped leorickey-sessions-subtable"><thead><tr>'
-            . '<th>' . esc_html__('Session', 'leorickey') . '</th><th>' . esc_html__('Started', 'leorickey') . '</th><th>' . esc_html__('Ended', 'leorickey') . '</th><th>' . esc_html__('Messages', 'leorickey') . '</th><th></th></tr></thead><tbody>';
-        foreach ($sessions as $s) {
-            $session_dom_id = 'leorickey-session-' . md5($identifier . $s->session_id);
-            $short_id = $s->session_id ? substr($s->session_id, 0, 18) . '…' : __('(unlabeled)', 'leorickey');
-            echo '<tr>';
-            echo '<td><code>' . esc_html($short_id) . '</code></td>';
-            echo '<td>' . esc_html($s->started_at) . '</td>';
-            echo '<td>' . esc_html($s->ended_at) . '</td>';
-            echo '<td>' . esc_html($s->message_count) . '</td>';
-            echo '<td><button type="button" class="button button-small leorickey-view-thread-btn" data-target="' . esc_attr($session_dom_id) . '">' . esc_html__('View', 'leorickey') . '</button></td>';
-            echo '</tr>';
-            echo '<tr id="' . esc_attr($session_dom_id) . '" class="leorickey-thread-row" style="display:none;"><td colspan="5">';
-            $messages = $wpdb->get_results($wpdb->prepare(
-                "SELECT role, message, created_at FROM $history_table WHERE identifier = %s AND session_id = %s ORDER BY id ASC LIMIT 200",
-                $identifier, $s->session_id
-            ));
-            echo '<div class="leorickey-thread-view">';
-            foreach ($messages as $m) {
-                $is_bot = ($m->role === 'assistant');
-                $body = $is_bot ? wp_kses_post($m->message) : esc_html(mb_strimwidth($m->message, 0, 500, '...'));
-                echo '<div class="leorickey-thread-msg leorickey-thread-' . esc_attr($m->role) . '"><b>' . esc_html($is_bot ? 'Assistant' : 'Visitor') . ' &middot; ' . esc_html($m->created_at) . '</b><div class="leorickey-thread-msg-body">' . $body . '</div></div>';
-            }
-            echo '</div></td></tr>';
-        }
-        echo '</tbody></table>';
+        ?>
+        <div class="leorickey-conv-detail" data-id="<?php echo esc_attr($row->id); ?>">
+            <p>
+                <label><input type="checkbox" class="leorickey-toggle leorickey-conv-important-cb" <?php checked($row->is_important, 1); ?> /> <?php esc_html_e('Mark Important', 'leorickey'); ?></label>
+                &nbsp;
+                <a class="button button-small" href="<?php echo esc_url($pdf_url); ?>" target="_blank"><?php esc_html_e('Export PDF', 'leorickey'); ?></a>
+                &nbsp;
+                <button type="button" class="button button-small leorickey-conv-delete-btn"><?php esc_html_e('Delete', 'leorickey'); ?></button>
+                <span class="leorickey-conv-action-status" style="margin-left:8px;"></span>
+            </p>
+            <div class="leorickey-thread-view">
+                <?php foreach ($messages as $m):
+                    $is_bot = ($m->role === 'assistant');
+                    $body = $is_bot ? wp_kses_post($m->message) : esc_html(mb_strimwidth($m->message, 0, 500, '...'));
+                    $meta = $is_bot && ($m->token_usage || $m->response_time_ms) ? sprintf(' &middot; %d tokens &middot; %dms', $m->token_usage, $m->response_time_ms) : ''; ?>
+                    <div class="leorickey-thread-msg leorickey-thread-<?php echo esc_attr($m->role); ?>">
+                        <b><?php echo esc_html($is_bot ? 'Assistant' : 'Visitor'); ?> &middot; <?php echo esc_html($m->created_at) . esc_html($meta); ?></b>
+                        <div class="leorickey-thread-msg-body"><?php echo $body; ?></div>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+            <p><b><?php esc_html_e('AI Summary', 'leorickey'); ?></b>
+                <button type="button" class="button button-small leorickey-conv-summary-btn"><?php esc_html_e('Generate Summary', 'leorickey'); ?></button>
+            </p>
+            <p class="leorickey-conv-summary-text description"><?php echo esc_html($row->ai_summary ?: __('No summary yet.', 'leorickey')); ?></p>
+            <p><b><?php esc_html_e('Admin Notes', 'leorickey'); ?></b></p>
+            <textarea rows="2" class="large-text leorickey-conv-notes"><?php echo esc_textarea($row->admin_notes); ?></textarea>
+            <button type="button" class="button button-small leorickey-conv-save-notes-btn" style="margin-top:6px;"><?php esc_html_e('Save Notes', 'leorickey'); ?></button>
+        </div>
+        <?php
     }
 
     /**
@@ -739,21 +886,24 @@ class Leorickey_Admin_Settings {
         global $wpdb;
         $gaps_table = $wpdb->prefix . 'leorickey_content_gaps';
         $history_table = $wpdb->prefix . 'leorickey_chat_history';
+        $conversations_table = $wpdb->prefix . 'leorickey_conversations';
 
         $total_gaps = (int) $wpdb->get_var("SELECT COUNT(*) FROM $gaps_table");
         $top_category = $wpdb->get_var("SELECT category FROM $gaps_table GROUP BY category ORDER BY SUM(request_count) DESC LIMIT 1");
         $rows = $wpdb->get_results("SELECT topic, category, request_type, request_count, last_requested FROM $gaps_table ORDER BY request_count DESC, last_requested DESC LIMIT 50");
         $top_categories = $wpdb->get_results("SELECT category, SUM(request_count) as total FROM $gaps_table WHERE category != '' GROUP BY category ORDER BY total DESC LIMIT 10");
 
-        // Daily message volume for the last 14 days, for the chart below.
-        $daily_raw = $wpdb->get_results("SELECT DATE(created_at) as day, COUNT(*) as total FROM $history_table WHERE created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) GROUP BY DATE(created_at)");
-        $daily_map = [];
-        foreach ($daily_raw as $d) { $daily_map[$d->day] = (int) $d->total; }
-        $daily_series = [];
-        for ($i = 13; $i >= 0; $i--) {
-            $day = date('Y-m-d', strtotime("-{$i} days"));
-            $daily_series[] = ['label' => date('M j', strtotime($day)), 'value' => $daily_map[$day] ?? 0];
-        }
+        // Overview - real per-conversation stats, now that leorickey_conversations exists.
+        $total_conversations = (int) $wpdb->get_var("SELECT COUNT(*) FROM $conversations_table");
+        $total_visitors = (int) $wpdb->get_var("SELECT COUNT(DISTINCT identifier) FROM $conversations_table");
+        $returning_visitors = (int) $wpdb->get_var("SELECT COUNT(*) FROM (SELECT identifier FROM $conversations_table GROUP BY identifier HAVING COUNT(*) > 1) t");
+        $avg_conversation_length = (float) $wpdb->get_var("SELECT AVG(total_messages) FROM $conversations_table");
+        $avg_response_time = (float) $wpdb->get_var("SELECT AVG(response_time_ms) FROM $history_table WHERE role = 'assistant' AND response_time_ms > 0");
+        $most_used_features = $wpdb->get_results("SELECT feature, COUNT(*) as total FROM $conversations_table WHERE feature != '' GROUP BY feature ORDER BY total DESC");
+
+        // Daily/Weekly/Monthly conversation activity, switchable via GET param.
+        $period = isset($_GET['analytics_period']) && in_array($_GET['analytics_period'], ['daily', 'weekly', 'monthly'], true) ? $_GET['analytics_period'] : 'daily';
+        $activity_series = $this->build_activity_series($period);
 
         $feedback_table = $wpdb->prefix . 'leorickey_feedback';
         $ups = (int) $wpdb->get_var("SELECT COUNT(*) FROM $feedback_table WHERE rating = 'up'");
@@ -762,6 +912,26 @@ class Leorickey_Admin_Settings {
         $feedback_score = $total_feedback > 0 ? round(($ups / $total_feedback) * 100) : null;
         ?>
         <div class="leorickey-card-grid">
+            <div class="leorickey-stat-card">
+                <span class="leorickey-stat-label"><?php esc_html_e('Total Conversations', 'leorickey'); ?></span>
+                <span class="leorickey-stat-value"><?php echo esc_html($total_conversations); ?></span>
+            </div>
+            <div class="leorickey-stat-card">
+                <span class="leorickey-stat-label"><?php esc_html_e('Total Visitors', 'leorickey'); ?></span>
+                <span class="leorickey-stat-value"><?php echo esc_html($total_visitors); ?></span>
+            </div>
+            <div class="leorickey-stat-card">
+                <span class="leorickey-stat-label"><?php esc_html_e('Returning Visitors', 'leorickey'); ?></span>
+                <span class="leorickey-stat-value"><?php echo esc_html($returning_visitors); ?></span>
+            </div>
+            <div class="leorickey-stat-card">
+                <span class="leorickey-stat-label"><?php esc_html_e('Avg. Conversation Length', 'leorickey'); ?></span>
+                <span class="leorickey-stat-value"><?php echo esc_html(round($avg_conversation_length, 1)); ?></span>
+            </div>
+            <div class="leorickey-stat-card">
+                <span class="leorickey-stat-label"><?php esc_html_e('Avg. Response Time', 'leorickey'); ?></span>
+                <span class="leorickey-stat-value"><?php echo $avg_response_time > 0 ? esc_html(round($avg_response_time)) . 'ms' : '—'; ?></span>
+            </div>
             <div class="leorickey-stat-card">
                 <span class="leorickey-stat-label"><?php _e('Unanswered Topics', 'leorickey'); ?></span>
                 <span class="leorickey-stat-value <?php echo $total_gaps > 0 ? 'is-warn' : 'is-good'; ?>"><?php echo esc_html($total_gaps); ?></span>
@@ -774,14 +944,17 @@ class Leorickey_Admin_Settings {
                 <span class="leorickey-stat-label"><?php _e('Feedback Score', 'leorickey'); ?> <?php $this->tooltip(__('Share of 👍 vs 👎 clicks on bot replies.', 'leorickey')); ?></span>
                 <span class="leorickey-stat-value <?php echo $feedback_score !== null && $feedback_score < 60 ? 'is-warn' : 'is-good'; ?>"><?php echo $feedback_score !== null ? esc_html($feedback_score) . '%' : '—'; ?></span>
             </div>
-            <div class="leorickey-stat-card">
-                <span class="leorickey-stat-label"><?php _e('Total Feedback Received', 'leorickey'); ?></span>
-                <span class="leorickey-stat-value"><?php echo esc_html($total_feedback); ?></span>
-            </div>
         </div>
         <div class="leorickey-card">
-            <h2><?php _e('Daily Conversation Volume', 'leorickey'); ?> <?php _e('(last 14 days)', 'leorickey'); ?></h2>
-            <?php $this->render_bar_chart($daily_series); ?>
+            <h2>
+                <?php esc_html_e('Conversation Activity', 'leorickey'); ?>
+                <span style="float:right;font-weight:400;font-size:12px;">
+                    <?php foreach (['daily' => 'Daily', 'weekly' => 'Weekly', 'monthly' => 'Monthly'] as $val => $label): ?>
+                        <a href="<?php echo esc_url(add_query_arg('analytics_period', $val)); ?>" style="margin-left:8px;<?php echo $period === $val ? 'font-weight:700;color:#4f46e5;' : ''; ?>"><?php echo esc_html($label); ?></a>
+                    <?php endforeach; ?>
+                </span>
+            </h2>
+            <?php $this->render_bar_chart($activity_series); ?>
         </div>
         <div class="leorickey-card">
             <h2><?php esc_html_e('Popular Content', 'leorickey'); ?></h2>
@@ -797,7 +970,19 @@ class Leorickey_Admin_Settings {
                 </tbody>
             </table>
             <?php endif; ?>
-            <p class="description" style="margin-top:10px;"><?php esc_html_e('Most Used Features: not yet tracked - the per-conversation feature used is not currently recorded.', 'leorickey'); ?></p>
+            <h3 style="margin-top:16px;"><?php esc_html_e('Most Used Features', 'leorickey'); ?></h3>
+            <?php if (empty($most_used_features)): ?>
+                <p class="description"><?php esc_html_e('No feature usage recorded yet.', 'leorickey'); ?></p>
+            <?php else: ?>
+            <table class="wp-list-table widefat fixed striped">
+                <thead><tr><th><?php esc_html_e('Feature', 'leorickey'); ?></th><th><?php esc_html_e('Conversations', 'leorickey'); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($most_used_features as $f): ?>
+                    <tr><td><?php echo esc_html($f->feature); ?></td><td><?php echo esc_html($f->total); ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php endif; ?>
         </div>
         <div class="leorickey-card">
             <h2><?php _e('What Visitors Ask That Your Site Can\'t Answer', 'leorickey'); ?> <?php $this->tooltip(__('Use this list as content ideas - the higher the count, the more visitors wanted this. Turn any of these into a trained answer.', 'leorickey')); ?></h2>
@@ -822,6 +1007,44 @@ class Leorickey_Admin_Settings {
             <?php endif; ?>
         </div>
         <?php
+    }
+
+    /**
+     * Builds the conversation-activity series behind the Analytics
+     * Daily/Weekly/Monthly chart toggle, counting conversations
+     * (leorickey_conversations.started_at) rather than raw messages.
+     */
+    private function build_activity_series($period) {
+        global $wpdb;
+        $table = $wpdb->prefix . 'leorickey_conversations';
+        $series = [];
+        if ($period === 'monthly') {
+            $raw = $wpdb->get_results("SELECT DATE_FORMAT(started_at, '%Y-%m') as bucket, COUNT(*) as total FROM $table WHERE started_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH) GROUP BY bucket");
+            $map = [];
+            foreach ($raw as $r) { $map[$r->bucket] = (int) $r->total; }
+            for ($i = 11; $i >= 0; $i--) {
+                $bucket = date('Y-m', strtotime("-{$i} months"));
+                $series[] = ['label' => date('M', strtotime($bucket . '-01')), 'value' => $map[$bucket] ?? 0];
+            }
+        } elseif ($period === 'weekly') {
+            $raw = $wpdb->get_results("SELECT YEARWEEK(started_at, 1) as bucket, COUNT(*) as total FROM $table WHERE started_at >= DATE_SUB(NOW(), INTERVAL 12 WEEK) GROUP BY bucket");
+            $map = [];
+            foreach ($raw as $r) { $map[$r->bucket] = (int) $r->total; }
+            for ($i = 11; $i >= 0; $i--) {
+                $timestamp = strtotime("-{$i} weeks");
+                $bucket = (int) date('o', $timestamp) . str_pad((string) date('W', $timestamp), 2, '0', STR_PAD_LEFT);
+                $series[] = ['label' => 'W' . date('W', $timestamp), 'value' => $map[$bucket] ?? 0];
+            }
+        } else {
+            $raw = $wpdb->get_results("SELECT DATE(started_at) as bucket, COUNT(*) as total FROM $table WHERE started_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) GROUP BY bucket");
+            $map = [];
+            foreach ($raw as $r) { $map[$r->bucket] = (int) $r->total; }
+            for ($i = 13; $i >= 0; $i--) {
+                $day = date('Y-m-d', strtotime("-{$i} days"));
+                $series[] = ['label' => date('M j', strtotime($day)), 'value' => $map[$day] ?? 0];
+            }
+        }
+        return $series;
     }
 
     /**
@@ -943,10 +1166,17 @@ class Leorickey_Admin_Settings {
         }
 
         global $wpdb;
+        $hash = Leorickey_Knowledge_Base::hash_text($text);
+        $duplicate = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}leorickey_training_data WHERE content_hash = %s", $hash));
+        if ($duplicate) {
+            wp_send_json_error(['message' => 'This page\'s content has already been trained (duplicate detected).']);
+            return;
+        }
         $wpdb->insert($wpdb->prefix . 'leorickey_training_data', [
             'question' => 'Content from: ' . $title,
             'answer' => $text,
-            'added_by' => get_current_user_id()
+            'added_by' => get_current_user_id(),
+            'content_hash' => $hash,
         ]);
         wp_send_json_success(['message' => 'Trained on "' . $title . '" successfully.']);
     }
@@ -964,10 +1194,17 @@ class Leorickey_Admin_Settings {
             return;
         }
         global $wpdb;
+        $hash = Leorickey_Knowledge_Base::hash_text($question . ' ' . $answer);
+        $duplicate = $wpdb->get_var($wpdb->prepare("SELECT id FROM {$wpdb->prefix}leorickey_training_data WHERE content_hash = %s", $hash));
+        if ($duplicate) {
+            wp_send_json_error(['message' => 'An identical question/answer has already been trained (duplicate detected).']);
+            return;
+        }
         $wpdb->insert($wpdb->prefix . 'leorickey_training_data', [
             'question' => $question,
             'answer' => $answer,
-            'added_by' => get_current_user_id()
+            'added_by' => get_current_user_id(),
+            'content_hash' => $hash,
         ]);
         wp_send_json_success(['message' => 'Added to training data.', 'id' => $wpdb->insert_id]);
     }
@@ -1068,6 +1305,56 @@ class Leorickey_Admin_Settings {
         $sanitized = $this->sanitize($decoded);
         update_option('leorickey_options', $sanitized);
         wp_send_json_success(['message' => 'Settings imported successfully.']);
+    }
+
+    public function ajax_export_error_log_csv() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) { wp_send_json_error(['message' => 'Permission denied.']); return; }
+        global $wpdb;
+        $rows = $wpdb->get_results("SELECT * FROM {$wpdb->prefix}leorickey_error_log ORDER BY created_at DESC LIMIT 2000");
+        $output = fopen('php://temp', 'r+');
+        fputcsv($output, ['ID', 'Time', 'Severity', 'Source', 'Message', 'Context']);
+        foreach ($rows as $r) {
+            fputcsv($output, [$r->id, $r->created_at, $r->severity, $r->source, $r->message, $r->context]);
+        }
+        rewind($output);
+        $csv = stream_get_contents($output);
+        fclose($output);
+        wp_send_json_success($csv);
+    }
+
+    public function ajax_delete_error_log_entry() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) { wp_send_json_error(['message' => 'Permission denied.']); return; }
+        $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        if ($id <= 0) { wp_send_json_error(['message' => 'Invalid entry.']); return; }
+        global $wpdb;
+        $wpdb->delete($wpdb->prefix . 'leorickey_error_log', ['id' => $id]);
+        wp_send_json_success(['message' => 'Deleted.']);
+    }
+
+    /**
+     * Deletes every log entry matching the filters currently applied on
+     * the page (same fields as the GET-based filter form) - always
+     * requires an explicit confirmation click client-side first.
+     */
+    public function ajax_delete_all_error_logs() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) { wp_send_json_error(['message' => 'Permission denied.']); return; }
+        global $wpdb;
+        $where = ['1=1'];
+        $params = [];
+        $search = isset($_POST['search']) ? sanitize_text_field(wp_unslash($_POST['search'])) : '';
+        $severity = isset($_POST['severity']) ? sanitize_text_field(wp_unslash($_POST['severity'])) : '';
+        $date_from = isset($_POST['date_from']) ? sanitize_text_field(wp_unslash($_POST['date_from'])) : '';
+        $date_to = isset($_POST['date_to']) ? sanitize_text_field(wp_unslash($_POST['date_to'])) : '';
+        if (!empty($search)) { $where[] = '(message LIKE %s OR source LIKE %s)'; $like = '%' . $wpdb->esc_like($search) . '%'; array_push($params, $like, $like); }
+        if (!empty($severity)) { $where[] = 'severity = %s'; $params[] = $severity; }
+        if (!empty($date_from)) { $where[] = 'created_at >= %s'; $params[] = $date_from . ' 00:00:00'; }
+        if (!empty($date_to)) { $where[] = 'created_at <= %s'; $params[] = $date_to . ' 23:59:59'; }
+        $sql = "DELETE FROM {$wpdb->prefix}leorickey_error_log WHERE " . implode(' AND ', $where);
+        if (empty($params)) { $wpdb->query($sql); } else { $wpdb->query($wpdb->prepare($sql, $params)); }
+        wp_send_json_success(['message' => 'Matching log entries deleted.']);
     }
 
     /**
@@ -1778,26 +2065,26 @@ class Leorickey_Admin_Settings {
 
     public function forms_list_callback() {
         echo '<div id="forms-list-container">';
-        echo '<p>' . __('Detected forms on your website:', 'leorickey') . '</p>';
+        echo '<p>' . __('Detected forms on your website - toggle which ones the chatbot should treat as active for assisted submission:', 'leorickey') . '</p>';
 
         // Get forms from scanner
         $form_scanner = new Leorickey_Form_Scanner();
-        $forms = $form_scanner->get_available_forms();
+        $forms = $form_scanner->get_all_forms();
 
         if (empty($forms)) {
             echo '<p><em>' . __('No forms detected. Click "Scan Forms" to search for forms on your website.', 'leorickey') . '</em></p>';
         } else {
             echo '<table class="widefat fixed striped">';
-            echo '<thead><tr><th>' . __('Form Title', 'leorickey') . '</th><th>' . __('Plugin', 'leorickey') . '</th><th>' . __('Fields', 'leorickey') . '</th><th>' . __('Status', 'leorickey') . '</th></tr></thead>';
+            echo '<thead><tr><th>' . __('Form Title', 'leorickey') . '</th><th>' . __('Plugin', 'leorickey') . '</th><th>' . __('Fields', 'leorickey') . '</th><th>' . __('Active', 'leorickey') . '</th></tr></thead>';
             echo '<tbody>';
 
             foreach ($forms as $form) {
                 $status_class = $form->status === 'active' ? 'active' : 'inactive';
-                echo '<tr class="form-row-' . $status_class . '">';
+                echo '<tr class="form-row-' . $status_class . '" data-id="' . esc_attr($form->id) . '">';
                 echo '<td><strong>' . esc_html($form->form_title) . '</strong></td>';
                 echo '<td>' . esc_html($form->form_plugin) . '</td>';
                 echo '<td>' . esc_html($form->fields) . '</td>';
-                echo '<td><span class="status-' . $status_class . '">' . ucfirst($form->status) . '</span></td>';
+                echo '<td><input type="checkbox" class="leorickey-toggle leorickey-form-mapping-toggle" data-id="' . esc_attr($form->id) . '" ' . checked($form->status, 'active', false) . ' /></td>';
                 echo '</tr>';
             }
 
@@ -1842,6 +2129,20 @@ class Leorickey_Admin_Settings {
                     },
                     complete: function() {
                         button.prop('disabled', false).text('<?php _e('Scan Forms', 'leorickey'); ?>');
+                    }
+                });
+            });
+
+            $(document).on('change', '.leorickey-form-mapping-toggle', function() {
+                var $cb = $(this);
+                $.ajax({
+                    url: ajaxurl,
+                    type: 'POST',
+                    data: {
+                        action: 'leorickey_toggle_form_status',
+                        nonce: '<?php echo wp_create_nonce('leorickey_rescan_forms'); ?>',
+                        id: $cb.data('id'),
+                        status: $cb.is(':checked') ? 'active' : 'inactive'
                     }
                 });
             });

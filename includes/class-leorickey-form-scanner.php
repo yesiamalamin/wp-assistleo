@@ -4,6 +4,30 @@ class Leorickey_Form_Scanner {
     public function __construct() {
         add_action('admin_init', array($this, 'scan_forms_if_needed'));
         add_action('wp_ajax_leorickey_rescan_forms', array($this, 'handle_rescan_forms'));
+        add_action('wp_ajax_leorickey_toggle_form_status', array($this, 'handle_toggle_form_status'));
+    }
+
+    /**
+     * Form Mapping: which detected forms the chatbot should treat as
+     * active for assisted submission. Reuses the status column that
+     * already existed on this table (previously always 'active', never
+     * toggled) instead of a new mapping table/concept.
+     */
+    public function handle_toggle_form_status() {
+        check_ajax_referer('leorickey_rescan_forms', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message' => 'Insufficient permissions.'));
+            return;
+        }
+        $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        $status = (isset($_POST['status']) && $_POST['status'] === 'active') ? 'active' : 'inactive';
+        if ($id <= 0) {
+            wp_send_json_error(array('message' => 'Invalid form.'));
+            return;
+        }
+        global $wpdb;
+        $wpdb->update($wpdb->prefix . 'leorickey_available_forms', array('status' => $status), array('id' => $id));
+        wp_send_json_success(array('message' => $status === 'active' ? 'Form enabled.' : 'Form disabled.'));
     }
 
     public function scan_forms_if_needed() {
@@ -223,10 +247,21 @@ class Leorickey_Form_Scanner {
     public function get_available_forms() {
         global $wpdb;
         $table_name = $wpdb->prefix . 'leorickey_available_forms';
-        
+
         return $wpdb->get_results(
             "SELECT * FROM $table_name WHERE status = 'active' ORDER BY form_title"
         );
+    }
+
+    /**
+     * All detected forms regardless of status, for the admin Forms
+     * management table (which needs to show disabled ones too, so they
+     * can be re-enabled).
+     */
+    public function get_all_forms() {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'leorickey_available_forms';
+        return $wpdb->get_results("SELECT * FROM $table_name ORDER BY status DESC, form_title");
     }
 
     public function get_forms_context() {

@@ -6,6 +6,7 @@ class Leorickey_User_List {
         add_action('admin_menu', array($this, 'add_users_menu'));
         add_action('admin_enqueue_scripts', array($this, 'enqueue_scripts'));
         add_action('wp_ajax_leorickey_export_users', array($this, 'handle_export_users'));
+        add_action('wp_ajax_leorickey_delete_user', array($this, 'handle_delete_user'));
     }
 
     public function add_users_menu() {
@@ -28,8 +29,38 @@ class Leorickey_User_List {
         wp_enqueue_script('leorickey-user-list', LEORICKEY_PLUGIN_URL . 'assets/js/admin-script.js', array('jquery'), false, true);
         wp_localize_script('leorickey-user-list', 'leorickeyAjax', array(
             'ajax_url' => admin_url('admin-ajax.php'),
-            'nonce' => wp_create_nonce('leorickey_export_users')
+            'nonce' => wp_create_nonce('leorickey_export_users'),
+            'delete_nonce' => wp_create_nonce('leorickey_delete_user'),
         ));
+    }
+
+    /**
+     * Conversation count / feedback score are computed via LEFT JOINs
+     * against the existing leorickey_conversations / leorickey_feedback
+     * tables at read time - no duplicate counters stored on this table,
+     * consistent with how the rest of the plugin avoids redundant data.
+     */
+    private function get_users_query($search = '') {
+        global $wpdb;
+        $users_table = $wpdb->prefix . 'leorickey_chat_users';
+        $conversations_table = $wpdb->prefix . 'leorickey_conversations';
+        $feedback_table = $wpdb->prefix . 'leorickey_feedback';
+
+        $where = '';
+        $params = array();
+        if (!empty($search)) {
+            $like = '%' . $wpdb->esc_like($search) . '%';
+            $where = 'WHERE u.name LIKE %s OR u.email LIKE %s OR u.profession LIKE %s';
+            $params = array($like, $like, $like);
+        }
+
+        $select = "SELECT u.*,
+            (SELECT COUNT(*) FROM $conversations_table c WHERE c.identifier = u.email) as conversation_count,
+            (SELECT COUNT(*) FROM $feedback_table f WHERE f.identifier = u.email AND f.rating = 'up') as feedback_up,
+            (SELECT COUNT(*) FROM $feedback_table f WHERE f.identifier = u.email AND f.rating = 'down') as feedback_down
+            FROM $users_table u $where";
+
+        return array($select, $params);
     }
 
     public function render_user_list_page() {
@@ -39,22 +70,25 @@ class Leorickey_User_List {
 
         $current_page = isset($_GET['paged']) ? max(1, intval($_GET['paged'])) : 1;
         $offset = ($current_page - 1) * $this->per_page;
+        $search = isset($_GET['user_search']) ? sanitize_text_field(wp_unslash($_GET['user_search'])) : '';
 
         global $wpdb;
         $table_name = $wpdb->prefix . 'leorickey_chat_users';
 
-        // Get total users count
-        $total_users = $wpdb->get_var("SELECT COUNT(*) FROM $table_name");
+        list($select, $params) = $this->get_users_query($search);
+
+        if (!empty($search)) {
+            $count_sql = $wpdb->prepare("SELECT COUNT(*) FROM $table_name WHERE name LIKE %s OR email LIKE %s OR profession LIKE %s", $params[0], $params[1], $params[2]);
+        } else {
+            $count_sql = "SELECT COUNT(*) FROM $table_name";
+        }
+        $total_users = (int) $wpdb->get_var($count_sql);
         $total_pages = ceil($total_users / $this->per_page);
 
-        // Get users for current page
-        $users = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT * FROM $table_name ORDER BY id DESC LIMIT %d OFFSET %d",
-                $this->per_page,
-                $offset
-            )
-        );
+        $sql = $select . ' ORDER BY u.id DESC LIMIT %d OFFSET %d';
+        $params[] = $this->per_page;
+        $params[] = $offset;
+        $users = $wpdb->get_results($wpdb->prepare($sql, $params));
 
         ?>
         <div class="wrap leorickey-plugin-page leorickey-userlist-wrapper">
@@ -62,11 +96,12 @@ class Leorickey_User_List {
             <div class="leorickey-dashboard-shell">
                 <?php Leorickey_Admin_Settings::render_admin_nav('leorickey-user-list'); ?>
                 <div class="leorickey-dashboard-content">
-                    <div class="tablenav top">
-                        <button type="button" id="export-users" class="button">
-                            Export to CSV
-                        </button>
-                    </div>
+                    <form method="get" class="tablenav top" style="display:flex;gap:8px;align-items:center;">
+                        <input type="hidden" name="page" value="leorickey-user-list" />
+                        <input type="search" name="user_search" value="<?php echo esc_attr($search); ?>" placeholder="<?php esc_attr_e('Search name, email, profession…', 'leorickey'); ?>" class="regular-text" />
+                        <button type="submit" class="button"><?php esc_html_e('Search', 'leorickey'); ?></button>
+                        <button type="button" id="export-users" class="button">Export to CSV</button>
+                    </form>
 
                     <table class="wp-list-table widefat fixed striped">
                         <thead>
@@ -74,14 +109,33 @@ class Leorickey_User_List {
                                 <th>Name</th>
                                 <th>Email</th>
                                 <th>Profession</th>
+                                <th>Country</th>
+                                <th>Device</th>
+                                <th>Browser</th>
+                                <th>First Visit</th>
+                                <th>Last Visit</th>
+                                <th>Conversations</th>
+                                <th>Feedback</th>
+                                <th></th>
                             </tr>
                         </thead>
                         <tbody>
+                            <?php if (empty($users)): ?>
+                                <tr><td colspan="11"><?php esc_html_e('No visitors found.', 'leorickey'); ?></td></tr>
+                            <?php endif; ?>
                             <?php foreach ($users as $user): ?>
-                                <tr>
+                                <tr data-id="<?php echo esc_attr($user->id); ?>">
                                     <td><?php echo esc_html($user->name); ?></td>
                                     <td><?php echo esc_html($user->email); ?></td>
                                     <td><?php echo esc_html($user->profession); ?></td>
+                                    <td><?php echo esc_html($user->country ?: '—'); ?></td>
+                                    <td><?php echo esc_html($user->device ?: '—'); ?></td>
+                                    <td><?php echo esc_html($user->browser ?: '—'); ?></td>
+                                    <td><?php echo esc_html($user->created_at); ?></td>
+                                    <td><?php echo esc_html($user->last_visit ?: '—'); ?></td>
+                                    <td><?php echo esc_html($user->conversation_count); ?></td>
+                                    <td>👍 <?php echo esc_html($user->feedback_up); ?> &nbsp; 👎 <?php echo esc_html($user->feedback_down); ?></td>
+                                    <td><button type="button" class="button button-small leorickey-delete-user-btn" data-id="<?php echo esc_attr($user->id); ?>"><?php esc_html_e('Delete', 'leorickey'); ?></button></td>
                                 </tr>
                             <?php endforeach; ?>
                         </tbody>
@@ -141,6 +195,28 @@ class Leorickey_User_List {
                     }
                 });
             });
+
+            $('.leorickey-delete-user-btn').on('click', function() {
+                if (!confirm('Delete this visitor? Their conversation/analytics history is preserved.')) { return; }
+                var $row = $(this).closest('tr');
+                var id = $(this).data('id');
+                $.ajax({
+                    url: leorickeyAjax.ajax_url,
+                    type: 'POST',
+                    data: {
+                        action: 'leorickey_delete_user',
+                        nonce: leorickeyAjax.delete_nonce,
+                        id: id
+                    },
+                    success: function(response) {
+                        if (response.success) {
+                            $row.fadeOut(200, function() { $row.remove(); });
+                        } else {
+                            alert('Delete failed: ' + (response.data && response.data.message ? response.data.message : 'Unknown error'));
+                        }
+                    }
+                });
+            });
         });
         </script>
         <?php
@@ -155,27 +231,33 @@ class Leorickey_User_List {
         }
 
         global $wpdb;
-        $table_name = $wpdb->prefix . 'leorickey_chat_users';
-        $users = $wpdb->get_results("SELECT * FROM $table_name ORDER BY id DESC");
+        list($select) = $this->get_users_query('');
+        $users = $wpdb->get_results($select . ' ORDER BY u.id DESC');
 
         if (empty($users)) {
             wp_send_json_error('No users found');
             return;
         }
 
-        // Prepare CSV data
         $csv_data = array();
-        $csv_data[] = array('Name', 'Email', 'Profession'); // Headers
+        $csv_data[] = array('Name', 'Email', 'Profession', 'Country', 'Device', 'Browser', 'First Visit', 'Last Visit', 'Conversations', 'Feedback Up', 'Feedback Down');
 
         foreach ($users as $user) {
             $csv_data[] = array(
                 $user->name,
                 $user->email,
-                $user->profession
+                $user->profession,
+                $user->country,
+                $user->device,
+                $user->browser,
+                $user->created_at,
+                $user->last_visit,
+                $user->conversation_count,
+                $user->feedback_up,
+                $user->feedback_down,
             );
         }
 
-        // Generate CSV content
         $output = fopen('php://temp', 'r+');
         foreach ($csv_data as $row) {
             fputcsv($output, $row);
@@ -185,5 +267,27 @@ class Leorickey_User_List {
         fclose($output);
 
         wp_send_json_success($csv_content);
+    }
+
+    /**
+     * Deletes the visitor record only - never touches
+     * leorickey_conversations / leorickey_chat_history / leorickey_feedback,
+     * so system analytics built from that data survives the deletion,
+     * per spec ("Deleting a user should not delete system analytics").
+     */
+    public function handle_delete_user() {
+        check_ajax_referer('leorickey_delete_user', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(array('message' => 'Insufficient permissions'));
+            return;
+        }
+        $id = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        if ($id <= 0) {
+            wp_send_json_error(array('message' => 'Invalid user.'));
+            return;
+        }
+        global $wpdb;
+        $wpdb->delete($wpdb->prefix . 'leorickey_chat_users', array('id' => $id));
+        wp_send_json_success(array('message' => 'Visitor deleted.'));
     }
 }

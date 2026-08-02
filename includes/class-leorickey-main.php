@@ -12,6 +12,7 @@ class Leorickey_Main {
         $this->define_public_hooks();
     }
     private function load_dependencies() {
+        require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-error-logger.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-admin-settings.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-load.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-ajax-handler.php';
@@ -22,6 +23,8 @@ class Leorickey_Main {
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-user-list.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-form-scanner.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-form-emailer.php';
+        require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-conversations.php';
+        require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-knowledge-base.php';
     }
     private function define_admin_hooks() {
         $plugin_admin = new Leorickey_Admin_Settings($this->get_plugin_name(), $this->get_version());
@@ -44,6 +47,9 @@ class Leorickey_Main {
         add_action('wp_ajax_leorickey_repair_database',array($plugin_admin,'ajax_repair_database'));
         add_action('wp_ajax_leorickey_clear_cache',array($plugin_admin,'ajax_clear_cache'));
         add_action('wp_ajax_leorickey_import_settings',array($plugin_admin,'ajax_import_settings'));
+        add_action('wp_ajax_leorickey_export_error_log_csv',array($plugin_admin,'ajax_export_error_log_csv'));
+        add_action('wp_ajax_leorickey_delete_error_log_entry',array($plugin_admin,'ajax_delete_error_log_entry'));
+        add_action('wp_ajax_leorickey_delete_all_error_logs',array($plugin_admin,'ajax_delete_all_error_logs'));
         
         // Initialize User List
         new Leorickey_User_List();
@@ -54,6 +60,10 @@ class Leorickey_Main {
         
         // Initialize Form classes
         new Leorickey_Form_Scanner();
+
+        // Initialize Phase 2 classes
+        new Leorickey_Conversations();
+        new Leorickey_Knowledge_Base();
     }
     private function define_public_hooks() {
         $plugin_public = new Leorickey_load($this->get_plugin_name(),$this->get_version());

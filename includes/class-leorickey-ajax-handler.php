@@ -142,18 +142,27 @@ class Leorickey_Ajax_Handler {
             
             if (is_wp_error($response)) {
                 error_log('LEORICKEY ERROR: ' . $response->get_error_message());
+                Leorickey_Error_Logger::log('error', 'Chat', $response->get_error_message(), ['mode' => $mode]);
                 wp_send_json_error(array('message' => $response->get_error_message(), 'debug' => $debug));
             } else {
                 wp_send_json_success(array('message' => $response, 'session_id' => $handler->get_session_id(), 'debug' => $debug));
             }
         } catch (\Throwable $e) {
             error_log('LEORICKEY EXCEPTION: ' . $e->getMessage());
+            Leorickey_Error_Logger::log('error', 'Chat', 'Exception: ' . $e->getMessage(), ['mode' => $mode]);
             $debug = isset($handler) ? $handler->get_last_api_debug() : null;
             wp_send_json_error(array('message' => 'Server error: ' . $e->getMessage(), 'debug' => $debug));
         }
     }
     
-    private function extract_text(string $file_path, string $ext) {
+    /**
+     * Public and static (touches no instance state) so
+     * Leorickey_Knowledge_Base can reuse the exact same PDF/DOCX
+     * extraction code for training-document uploads - without
+     * instantiating a whole Leorickey_Ajax_Handler (which would
+     * needlessly re-run its constructor's own wp_ajax_* registrations).
+     */
+    public static function extract_text(string $file_path, string $ext) {
         if (!file_exists($file_path) || !is_readable($file_path)){return new \WP_Error('file_access_error','File does not exist or is not readable for text extraction.');}
         try {
             switch(strtolower($ext)){
@@ -224,6 +233,7 @@ class Leorickey_Ajax_Handler {
             wp_send_json_success(['message'=>'CV analyzed successfully','data'=>$analysis,'session_id'=>$handler->get_session_id()]);
         } catch (\Throwable $e) {
             error_log('LEORICKEY CV ANALYSIS EXCEPTION: ' . $e->getMessage());
+            Leorickey_Error_Logger::log('error', 'CV Analysis', 'Exception: ' . $e->getMessage());
             wp_send_json_error(array('message' => 'Server error while analyzing CV: ' . $e->getMessage()));
         }
     }
@@ -322,6 +332,10 @@ class Leorickey_Ajax_Handler {
             'message_excerpt' => mb_substr($message_excerpt, 0, 255),
             'rating' => $rating
         ));
+        // Lets Leorickey_Conversations attribute this feedback to the
+        // right conversation row without leorickey_feedback needing a
+        // session_id column of its own.
+        do_action('leorickey_feedback_recorded', $identifier, $handler->get_session_id(), $rating);
         wp_send_json_success(['message' => 'Thanks for the feedback!']);
     }
 

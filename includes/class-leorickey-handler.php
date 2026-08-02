@@ -10,6 +10,7 @@ class Leorickey_Handler {
     private $session_id;
     private $shared_context;
     private $last_api_debug;
+    private $last_token_usage = 0;
     
     public function __construct($session_id = '') {
         // Load plugin options first - save_shared_context() (below) needs
@@ -122,7 +123,7 @@ class Leorickey_Handler {
      * skipped when we don't know who the user is - anonymous chats stay
      * session-only, as before, which is also the privacy-friendlier default.
      */
-    private function persist_message($role, $message) {
+    private function persist_message($role, $message, $mode = '', $token_usage = 0, $response_time_ms = 0) {
         $identifier = $this->shared_context['user_email'] ?? '';
         if (empty($identifier)) {
             error_log('LEORICKEY PERSIST SKIPPED: no user_email in shared_context for session ' . $this->session_id . ' - message was not saved to chat_history.');
@@ -134,11 +135,23 @@ class Leorickey_Handler {
             'identifier' => $identifier,
             'session_id' => $this->session_id,
             'role' => $role,
-            'message' => $message
+            'message' => $message,
+            'feature' => $mode,
+            'token_usage' => (int) $token_usage,
+            'response_time_ms' => (int) $response_time_ms,
         ));
         if ($result === false) {
             error_log('LEORICKEY PERSIST FAILED: could not insert into ' . $table . ' - DB error: ' . $wpdb->last_error);
+            Leorickey_Error_Logger::log('warning', 'Chat History', 'Failed to persist message: ' . $wpdb->last_error, ['identifier' => $identifier]);
+            return;
         }
+        /**
+         * Fired after a message is successfully persisted, so
+         * conversation-level aggregation (Leorickey_Conversations) can
+         * stay decoupled from this class instead of it needing to know
+         * about that table directly.
+         */
+        do_action('leorickey_message_persisted', $identifier, $this->session_id, $role, $message, $mode, (int) $token_usage, (int) $response_time_ms);
     }
 
     /**
@@ -221,14 +234,19 @@ class Leorickey_Handler {
         
         // Check if user exists
         $existing_user = $this->get_user_data($email);
-        
+        $meta = Leorickey_Conversations::detect_visitor_meta();
+
         if ($existing_user) {
             // Update existing user
             $wpdb->update(
                 $table_name,
                 array(
                     'name' => $name,
-                    'profession' => $profession
+                    'profession' => $profession,
+                    'country' => $meta['country'],
+                    'device' => $meta['device'],
+                    'browser' => $meta['browser'],
+                    'last_visit' => current_time('mysql'),
                 ),
                 array('email' => $email)
             );
@@ -239,7 +257,11 @@ class Leorickey_Handler {
                 array(
                     'name' => $name,
                     'email' => $email,
-                    'profession' => $profession
+                    'profession' => $profession,
+                    'country' => $meta['country'],
+                    'device' => $meta['device'],
+                    'browser' => $meta['browser'],
+                    'last_visit' => current_time('mysql'),
                 )
             );
         }
@@ -353,6 +375,7 @@ class Leorickey_Handler {
         
         if(is_wp_error($response)){
             error_log('OpenAI API Error: ' . $response->get_error_message());
+            Leorickey_Error_Logger::log('error', 'OpenAI API', 'Request failed: ' . $response->get_error_message(), ['model' => $this->api_model]);
             $this->last_api_debug = [
                 'status' => null,
                 'body' => null,
@@ -376,12 +399,15 @@ class Leorickey_Handler {
         $response_data=json_decode($body, true);
         if(json_last_error() !== JSON_ERROR_NONE){
             $this->last_api_debug['error'] = 'JSON decode error: ' . json_last_error_msg();
+            Leorickey_Error_Logger::log('error', 'OpenAI API', 'Failed to decode API response: ' . json_last_error_msg(), ['status' => $status_code]);
             return new WP_Error('json_decode_error','Failed to decode API response from OpenAI: '.$body);
         }
         if(!isset($response_data['choices'][0]['message']['content'])){
             $this->last_api_debug['error'] = 'Missing choices[0].message.content in response.';
+            Leorickey_Error_Logger::log('error', 'OpenAI API', 'Unexpected API response structure (missing choices[0].message.content).', ['status' => $status_code]);
             return new WP_Error('api_response_structure', 'Unexpected API response structure from OpenAI.');
         }
+        $this->last_token_usage = isset($response_data['usage']['total_tokens']) ? (int) $response_data['usage']['total_tokens'] : 0;
         return $response_data['choices'][0]['message']['content'];
     }
     private function update_shared_context($message, $mode) {
@@ -484,8 +510,10 @@ class Leorickey_Handler {
         }
         
         $messages[] = ['role' => 'user', 'content' => $message];
-        
+
+        $request_started_at = microtime(true);
         $response = $this->make_request($messages);
+        $response_time_ms = (int) round((microtime(true) - $request_started_at) * 1000);
 
         if (!is_wp_error($response)) {
             $response = $this->scrub_fake_links($response);
@@ -499,11 +527,14 @@ class Leorickey_Handler {
 
         // Persist this exchange to long-term storage - only possible once
         // we know who the user is (WP login, or an email they've given us).
-        if ($mode === 'chat' && !is_wp_error($response)) {
-            $this->persist_message('user', $message);
-            $this->persist_message('assistant', $response);
+        // Every mode is persisted (Phase 2: "store every conversation
+        // automatically") - previously only 'chat' mode was, so
+        // jobs/CV/interview conversations were silently never recorded.
+        if (!is_wp_error($response)) {
+            $this->persist_message('user', $message, $mode);
+            $this->persist_message('assistant', $response, $mode, $this->last_token_usage, $response_time_ms);
         }
-        
+
         return $response;
     }
 

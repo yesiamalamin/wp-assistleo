@@ -23,11 +23,15 @@ class Leorickey_Form_Emailer {
         
         if (empty($destination_email)) {
             error_log('LeoRickey Form Error: No destination email configured');
+            Leorickey_Error_Logger::log('error', 'Form Submission', 'No form destination email configured.');
+            $this->log_form_submission($form_data, $user_context, '', 'failed');
             return new WP_Error('no_destination_email', 'Form destination email not configured. Please set it in the plugin settings.');
         }
-        
+
         if (empty($smtp_settings['from_email'])) {
             error_log('LeoRickey Form Error: SMTP not configured');
+            Leorickey_Error_Logger::log('error', 'Form Submission', 'SMTP not configured - cannot send form submission email.');
+            $this->log_form_submission($form_data, $user_context, $destination_email, 'failed');
             return new WP_Error('smtp_not_configured', 'SMTP settings not configured. Please configure SMTP settings first.');
         }
         
@@ -54,7 +58,7 @@ class Leorickey_Form_Emailer {
         
         if ($sent) {
             // Log successful submission
-            $this->log_form_submission($form_data, $user_context, $destination_email);
+            $this->log_form_submission($form_data, $user_context, $destination_email, 'sent');
             if (defined('WP_DEBUG') && WP_DEBUG) {
                 error_log('LeoRickey Form: Email sent successfully to ' . $destination_email);
             }
@@ -66,8 +70,10 @@ class Leorickey_Form_Emailer {
             if (isset($phpmailer->ErrorInfo) && !empty($phpmailer->ErrorInfo)) {
                 $error_message .= ' Error: ' . $phpmailer->ErrorInfo;
             }
-            
+
             error_log('LeoRickey Form Error: ' . $error_message);
+            Leorickey_Error_Logger::log('error', 'Form Submission', $error_message, ['destination' => $destination_email]);
+            $this->log_form_submission($form_data, $user_context, $destination_email, 'failed');
             return new WP_Error('email_send_failed', $error_message);
         }
     }
@@ -166,11 +172,11 @@ class Leorickey_Form_Emailer {
         return $message;
     }
 
-    private function log_form_submission($form_data, $user_context, $destination_email) {
+    private function log_form_submission($form_data, $user_context, $destination_email, $status = 'sent') {
         global $wpdb;
-        
+
         $table_name = $wpdb->prefix . 'leorickey_form_submissions';
-        
+
         $wpdb->insert(
             $table_name,
             array(
@@ -180,7 +186,7 @@ class Leorickey_Form_Emailer {
                 'form_data' => json_encode($form_data),
                 'destination_email' => $destination_email,
                 'submission_date' => current_time('mysql'),
-                'status' => 'sent'
+                'status' => ($status === 'failed') ? 'failed' : 'sent'
             )
         );
         

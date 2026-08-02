@@ -23,7 +23,13 @@ class Leorickey_Activation {
         self::create_chat_history_table();
         self::create_feedback_table();
         self::create_training_table();
+        self::create_conversations_table();
+        self::create_kb_tables();
+        self::create_email_log_table();
+        self::create_error_log_table();
         self::add_training_capability();
+        self::schedule_phase2_crons();
+        self::backfill_conversations_table();
 
         update_option('leorickey_schema_version', LEORICKEY_VERSION);
     }
@@ -35,8 +41,14 @@ class Leorickey_Activation {
         self::create_chat_history_table();
         self::create_feedback_table();
         self::create_training_table();
+        self::create_conversations_table();
+        self::create_kb_tables();
+        self::create_email_log_table();
+        self::create_error_log_table();
         self::add_training_capability();
         self::schedule_retention_cleanup();
+        self::schedule_phase2_crons();
+        self::backfill_conversations_table();
         update_option('leorickey_schema_version', LEORICKEY_VERSION);
         flush_rewrite_rules();
     }
@@ -56,8 +68,10 @@ class Leorickey_Activation {
             question text NOT NULL,
             answer longtext NOT NULL,
             added_by bigint(20) NOT NULL DEFAULT 0,
+            content_hash varchar(32) NOT NULL DEFAULT '',
             created_at datetime DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY  (id)
+            PRIMARY KEY  (id),
+            KEY content_hash (content_hash)
         ) $charset_collate;";
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
@@ -107,6 +121,10 @@ class Leorickey_Activation {
      * chat - this table is what lets a returning visitor (recognized by
      * email, or automatically via WP login) get their conversation
      * continuity restored even in a brand new browser/session.
+     *
+     * feature/token_usage/response_time_ms/message_type (Phase 2): added
+     * so each message can report which AI module produced it and what it
+     * cost, without duplicating this data into a second table.
      */
     private static function create_chat_history_table() {
         global $wpdb;
@@ -119,15 +137,198 @@ class Leorickey_Activation {
             session_id varchar(190) NOT NULL DEFAULT '',
             role varchar(20) NOT NULL,
             message longtext NOT NULL,
+            feature varchar(30) NOT NULL DEFAULT '',
+            token_usage int NOT NULL DEFAULT 0,
+            response_time_ms int NOT NULL DEFAULT 0,
+            message_type varchar(20) NOT NULL DEFAULT 'text',
             created_at datetime DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY  (id),
             KEY identifier (identifier),
             KEY session_id (session_id),
+            KEY created_at (created_at),
+            KEY feature (feature)
+        ) $charset_collate;";
+
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        dbDelta($sql);
+    }
+
+    /**
+     * Phase 2: one row per (identifier, session_id) conversation -
+     * enrichment/aggregate data that doesn't belong on every individual
+     * chat_history row (visitor snapshot, device/country, running
+     * totals, admin-only fields like AI summary/important/notes).
+     * Populated incrementally via the 'leorickey_message_persisted'
+     * action fired from Leorickey_Handler::persist_message(), not a
+     * duplicate of chat_history - chat_history stays the message-level
+     * source of truth, this is the conversation-level view of it.
+     */
+    private static function create_conversations_table() {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'leorickey_conversations';
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE IF NOT EXISTS $table_name (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            identifier varchar(150) NOT NULL,
+            session_id varchar(190) NOT NULL DEFAULT '',
+            visitor_name varchar(100) NOT NULL DEFAULT '',
+            visitor_email varchar(100) NOT NULL DEFAULT '',
+            visitor_phone varchar(50) NOT NULL DEFAULT '',
+            feature varchar(30) NOT NULL DEFAULT '',
+            country varchar(80) NOT NULL DEFAULT '',
+            device varchar(30) NOT NULL DEFAULT '',
+            browser varchar(50) NOT NULL DEFAULT '',
+            os varchar(50) NOT NULL DEFAULT '',
+            started_at datetime DEFAULT CURRENT_TIMESTAMP,
+            last_activity datetime DEFAULT CURRENT_TIMESTAMP,
+            total_messages int NOT NULL DEFAULT 0,
+            token_usage_total int NOT NULL DEFAULT 0,
+            duration_seconds int NOT NULL DEFAULT 0,
+            feedback_up int NOT NULL DEFAULT 0,
+            feedback_down int NOT NULL DEFAULT 0,
+            ai_summary text,
+            is_important tinyint(1) NOT NULL DEFAULT 0,
+            admin_notes text,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY identifier (identifier),
+            KEY session_id (session_id),
+            KEY feature (feature),
+            KEY last_activity (last_activity),
+            KEY is_important (is_important)
+        ) $charset_collate;";
+
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        dbDelta($sql);
+    }
+
+    /**
+     * Phase 2: Knowledge Base (Help Center) categories + articles - the
+     * "Help Articles" half of the unified Knowledge Base spec calls for.
+     * The "AI Training" half continues to use the existing
+     * leorickey_training_data table (Manual Q&A / Website / PDF / DOCX /
+     * TXT all already funnel into that one table via the training AJAX
+     * handlers - no separate storage needed for those).
+     */
+    private static function create_kb_tables() {
+        global $wpdb;
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $categories_table = $wpdb->prefix . 'leorickey_kb_categories';
+        $categories_sql = "CREATE TABLE IF NOT EXISTS $categories_table (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            name varchar(150) NOT NULL,
+            slug varchar(160) NOT NULL DEFAULT '',
+            sort_order int NOT NULL DEFAULT 0,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY slug (slug)
+        ) $charset_collate;";
+
+        $articles_table = $wpdb->prefix . 'leorickey_kb_articles';
+        $articles_sql = "CREATE TABLE IF NOT EXISTS $articles_table (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            category_id bigint(20) NOT NULL DEFAULT 0,
+            title varchar(255) NOT NULL,
+            content longtext NOT NULL,
+            content_hash varchar(32) NOT NULL DEFAULT '',
+            status varchar(10) NOT NULL DEFAULT 'enabled',
+            views int NOT NULL DEFAULT 0,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            updated_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY category_id (category_id),
+            KEY status (status),
+            KEY content_hash (content_hash)
+        ) $charset_collate;";
+
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        dbDelta($categories_sql);
+        dbDelta($articles_sql);
+    }
+
+    /**
+     * Phase 2: SMTP "Failed Emails" / "Email Statistics" - every
+     * wp_mail() attempt/failure across the whole site (the SMTP page's
+     * config applies globally via phpmailer_init, so this log covers
+     * more than just this plugin's own emails, matching that scope).
+     */
+    private static function create_email_log_table() {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'leorickey_email_log';
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE IF NOT EXISTS $table_name (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            to_email varchar(150) NOT NULL DEFAULT '',
+            subject varchar(255) NOT NULL DEFAULT '',
+            status varchar(10) NOT NULL DEFAULT 'sent',
+            error_message text,
+            sent_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY status (status),
+            KEY sent_at (sent_at)
+        ) $charset_collate;";
+
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        dbDelta($sql);
+    }
+
+    /**
+     * Phase 2: Error Logs page storage. Populated by
+     * Leorickey_Error_Logger::log() from existing failure branches
+     * (OpenAI request errors, SMTP send failures, form submission
+     * failures) - never a new failure path, just visibility into ones
+     * that already existed and previously only went to error_log().
+     */
+    private static function create_error_log_table() {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'leorickey_error_log';
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE IF NOT EXISTS $table_name (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            severity varchar(10) NOT NULL DEFAULT 'error',
+            source varchar(100) NOT NULL DEFAULT '',
+            message text NOT NULL,
+            context text,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY  (id),
+            KEY severity (severity),
             KEY created_at (created_at)
         ) $charset_collate;";
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
+    }
+
+    /**
+     * One-time, idempotent backfill: builds leorickey_conversations rows
+     * for identifier+session_id pairs that already existed in
+     * chat_history before Phase 2 introduced the aggregate table, so
+     * pre-upgrade conversations still show up in the new filtered
+     * Conversations view instead of appearing to have vanished. Never
+     * touches chat_history itself, only reads from it; safe to skip on
+     * repeat runs via the guard option.
+     */
+    private static function backfill_conversations_table() {
+        if (get_option('leorickey_conversations_backfilled')) { return; }
+        global $wpdb;
+        $history = $wpdb->prefix . 'leorickey_chat_history';
+        $conversations = $wpdb->prefix . 'leorickey_conversations';
+        $users = $wpdb->prefix . 'leorickey_chat_users';
+
+        $wpdb->query(
+            "INSERT INTO $conversations (identifier, session_id, visitor_name, visitor_email, feature, started_at, last_activity, total_messages, token_usage_total, duration_seconds)
+             SELECT h.identifier, h.session_id, COALESCE(u.name, ''), IF(h.identifier LIKE '%@%', h.identifier, ''), COALESCE(MAX(NULLIF(h.feature, '')), ''), MIN(h.created_at), MAX(h.created_at), COUNT(*), COALESCE(SUM(h.token_usage), 0), TIMESTAMPDIFF(SECOND, MIN(h.created_at), MAX(h.created_at))
+             FROM $history h
+             LEFT JOIN $users u ON u.email = h.identifier
+             LEFT JOIN $conversations c ON c.identifier = h.identifier AND c.session_id = h.session_id
+             WHERE c.id IS NULL
+             GROUP BY h.identifier, h.session_id"
+        );
+        update_option('leorickey_conversations_backfilled', 1);
     }
 
     /**
@@ -139,6 +340,23 @@ class Leorickey_Activation {
     private static function schedule_retention_cleanup() {
         if (!wp_next_scheduled('leorickey_retention_cleanup')) {
             wp_schedule_event(time(), 'daily', 'leorickey_retention_cleanup');
+        }
+    }
+
+    /**
+     * Phase 2 crons: daily error-log cleanup (mirrors the existing
+     * retention-cleanup pattern above) and an hourly, bounded-batch pass
+     * that generates an AI summary for conversations that have gone
+     * quiet, so "AI Summary" is genuinely automatic rather than
+     * manual-only, without generating one on every single message (which
+     * would multiply OpenAI API calls for no benefit).
+     */
+    private static function schedule_phase2_crons() {
+        if (!wp_next_scheduled('leorickey_error_log_cleanup')) {
+            wp_schedule_event(time(), 'daily', 'leorickey_error_log_cleanup');
+        }
+        if (!wp_next_scheduled('leorickey_generate_ai_summaries')) {
+            wp_schedule_event(time(), 'hourly', 'leorickey_generate_ai_summaries');
         }
     }
 
@@ -155,6 +373,12 @@ class Leorickey_Activation {
         $wpdb->query($wpdb->prepare("DELETE FROM $table_name WHERE created_at < DATE_SUB(NOW(), INTERVAL %d DAY)", $days));
     }
 
+    /**
+     * Country/device/browser/last_visit (Phase 2): best-effort, derived
+     * from the request itself (User-Agent, and a CDN-supplied country
+     * header if present) - no external geoip API call, so no added
+     * network dependency, cost, or extra outbound request per visitor.
+     */
     private static function create_users_table() {
         global $wpdb;
         $table_name = $wpdb->prefix . 'leorickey_chat_users';
@@ -165,6 +389,10 @@ class Leorickey_Activation {
             name varchar(100) NOT NULL,
             email varchar(100) NOT NULL,
             profession varchar(100) NOT NULL,
+            country varchar(80) NOT NULL DEFAULT '',
+            device varchar(30) NOT NULL DEFAULT '',
+            browser varchar(50) NOT NULL DEFAULT '',
+            last_visit datetime NULL DEFAULT NULL,
             created_at datetime DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY  (id),
             UNIQUE KEY email (email)
@@ -237,11 +465,19 @@ class Leorickey_Activation {
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
     }
-    
+
     public static function deactivate() {
         $timestamp = wp_next_scheduled('leorickey_retention_cleanup');
         if ($timestamp) {
             wp_unschedule_event($timestamp, 'leorickey_retention_cleanup');
+        }
+        $timestamp = wp_next_scheduled('leorickey_error_log_cleanup');
+        if ($timestamp) {
+            wp_unschedule_event($timestamp, 'leorickey_error_log_cleanup');
+        }
+        $timestamp = wp_next_scheduled('leorickey_generate_ai_summaries');
+        if ($timestamp) {
+            wp_unschedule_event($timestamp, 'leorickey_generate_ai_summaries');
         }
         flush_rewrite_rules();
     }

@@ -1,8 +1,44 @@
 <?php
 class Leorickey_SMTP_Mailer {
+    private $pending_log_id = null;
+
     public function __construct() {
         add_action('phpmailer_init', array($this, 'configure_smtp'));
         add_action('save_post', array($this, 'notify_users_on_post'), 10, 3);
+        add_filter('wp_mail', array($this, 'log_mail_attempt'));
+        add_action('wp_mail_failed', array($this, 'log_mail_failure'));
+    }
+
+    /**
+     * Phase 2: Failed Emails / Email Statistics. This class's
+     * phpmailer_init hook already applies to every wp_mail() call on
+     * the site (not just this plugin's own emails), so the log covers
+     * the same scope the SMTP page's configuration actually affects.
+     * Logs optimistically as 'sent' here, then log_mail_failure()
+     * downgrades to 'failed' if wp_mail_failed fires for this same
+     * call before wp_mail() returns.
+     */
+    public function log_mail_attempt($args) {
+        global $wpdb;
+        $to = is_array($args['to']) ? implode(', ', $args['to']) : (string) $args['to'];
+        $wpdb->insert($wpdb->prefix . 'leorickey_email_log', array(
+            'to_email' => mb_substr($to, 0, 150),
+            'subject' => mb_substr((string) $args['subject'], 0, 255),
+            'status' => 'sent',
+        ));
+        $this->pending_log_id = $wpdb->insert_id;
+        return $args;
+    }
+
+    public function log_mail_failure($wp_error) {
+        if (empty($this->pending_log_id)) { return; }
+        global $wpdb;
+        $wpdb->update($wpdb->prefix . 'leorickey_email_log', array(
+            'status' => 'failed',
+            'error_message' => mb_substr($wp_error->get_error_message(), 0, 2000),
+        ), array('id' => $this->pending_log_id));
+        Leorickey_Error_Logger::log('warning', 'Email (SMTP)', 'wp_mail failed: ' . $wp_error->get_error_message());
+        $this->pending_log_id = null;
     }
 
     public function configure_smtp($phpmailer) {
