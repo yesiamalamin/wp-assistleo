@@ -13,9 +13,9 @@ class Leorickey_Activation {
      * current plugin version and only re-runs table setup when they
      * differ, so it's not doing real work most of the time.
      */
-    public static function maybe_repair_tables() {
+    public static function maybe_repair_tables($force = false) {
         $stored_version = get_option('leorickey_schema_version', '');
-        if ($stored_version === LEORICKEY_VERSION) { return; }
+        if (!$force && $stored_version === LEORICKEY_VERSION) { return; }
 
         self::create_users_table();
         self::create_forms_tables();

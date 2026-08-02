@@ -84,20 +84,34 @@ class Leorickey_SMTP_Settings {
         ?>
         <div class="wrap leorickey-plugin-page leorickey-smtp-wrapper">
             <h1>SMTP Settings <span class="leorickey-version-badge">v<?php echo esc_html(LEORICKEY_VERSION); ?></span></h1>
-            <form method="post" action="options.php">
-                <?php
-                settings_fields('leorickey_smtp_options');
-                do_settings_sections('leorickey_smtp_options');
-                submit_button();
-                ?>
-            </form>
-            
-            <div class="smtp-test-section" style="margin-top: 20px;">
-                <h2>Test SMTP Configuration</h2>
-                <input type="email" id="test_email" placeholder="Enter test email address" class="regular-text">
-                <button type="button" id="send_test_email" class="button button-primary">Send Test Email</button>
-                <span class="spinner" style="float:none;margin-left:10px;"></span>
-                <div id="test-result" style="margin-top:10px;"></div>
+            <div class="leorickey-dashboard-shell">
+                <?php Leorickey_Admin_Settings::render_admin_nav('leorickey-smtp-settings'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php
+                        settings_fields('leorickey_smtp_options');
+                        do_settings_sections('leorickey_smtp_options');
+                        submit_button();
+                        ?>
+                    </form>
+
+                    <div class="smtp-test-section" style="margin-top: 20px;">
+                        <h2>Test SMTP Configuration</h2>
+                        <input type="email" id="test_email" placeholder="Enter test email address" class="regular-text">
+                        <button type="button" id="send_test_email" class="button button-primary">Send Test Email</button>
+                        <span class="spinner" style="float:none;margin-left:10px;"></span>
+                        <div id="test-result" style="margin-top:10px;"></div>
+                    </div>
+
+                    <div class="leorickey-card" style="margin-top:20px;">
+                        <h2><?php esc_html_e('Failed Emails', 'leorickey'); ?></h2>
+                        <p class="description"><?php esc_html_e('Failed email delivery is not yet tracked - this will list them once available.', 'leorickey'); ?></p>
+                    </div>
+                    <div class="leorickey-card">
+                        <h2><?php esc_html_e('Email Statistics', 'leorickey'); ?></h2>
+                        <p class="description"><?php esc_html_e('Send/failure statistics are not yet tracked - this will summarize them once available.', 'leorickey'); ?></p>
+                    </div>
+                </div>
             </div>
         </div>
         <script>

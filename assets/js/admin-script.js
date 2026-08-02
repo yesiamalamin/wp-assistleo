@@ -1,14 +1,8 @@
 jQuery(document).ready(function ($) {
     "use strict";
 
-    $(".leorickey-sidebar-nav .leorickey-side-tab").on("click", function (e) {
-        e.preventDefault();
-        var target = $(this).data("tab");
-        $(".leorickey-side-tab").removeClass("active");
-        $(this).addClass("active");
-        $(".leorickey-dashboard-content .tab-content").removeClass("active");
-        $("#" + target).addClass("active");
-    });
+    // Sidebar nav is now real per-page links (admin.php?page=...), not
+    // JS-toggled tabs - no click handler needed for navigation itself.
 
     $(document).on("click", ".leorickey-view-thread-btn", function () {
         var targetId = $(this).data("target");
@@ -120,6 +114,64 @@ jQuery(document).ready(function ($) {
             success: function (response) {
                 $status.text(response.success ? "Saved!" : "Error saving.").css("color", response.success ? "#16a34a" : "#dc2626");
             }
+        });
+    });
+
+    // --- Tools tab ---
+    $(document).on("click", "#leorickey-repair-db-btn", function () {
+        if (!window.confirm("Re-check and repair plugin database tables now? Existing data is never touched.")) { return; }
+        var $btn = $(this);
+        var $status = $("#leorickey-repair-db-status");
+        $btn.prop("disabled", true);
+        $.ajax({
+            url: leorickey_admin.ajax_url,
+            type: "POST",
+            data: { action: "leorickey_repair_database", nonce: leorickey_admin.nonce },
+            success: function (response) {
+                var msg = response.success ? (response.data && response.data.message) : ((response.data && response.data.message) || "Error.");
+                $status.text(msg).css("color", response.success ? "#16a34a" : "#dc2626");
+            },
+            error: function () { $status.text("Connection error.").css("color", "#dc2626"); },
+            complete: function () { $btn.prop("disabled", false); }
+        });
+    });
+
+    $(document).on("click", "#leorickey-clear-cache-btn", function () {
+        if (!window.confirm("Clear the WordPress object cache?")) { return; }
+        var $btn = $(this);
+        var $status = $("#leorickey-clear-cache-status");
+        $btn.prop("disabled", true);
+        $.ajax({
+            url: leorickey_admin.ajax_url,
+            type: "POST",
+            data: { action: "leorickey_clear_cache", nonce: leorickey_admin.nonce },
+            success: function (response) {
+                var msg = response.success ? (response.data && response.data.message) : ((response.data && response.data.message) || "Error.");
+                $status.text(msg).css("color", response.success ? "#16a34a" : "#dc2626");
+            },
+            error: function () { $status.text("Connection error.").css("color", "#dc2626"); },
+            complete: function () { $btn.prop("disabled", false); }
+        });
+    });
+
+    $(document).on("click", "#leorickey-import-settings-btn", function () {
+        var json = $("#leorickey-import-json").val().trim();
+        var $status = $("#leorickey-import-settings-status");
+        if (!json) { $status.text("Paste settings JSON first.").css("color", "#dc2626"); return; }
+        if (!window.confirm("Import these settings? This will overwrite matching current settings.")) { return; }
+        $.ajax({
+            url: leorickey_admin.ajax_url,
+            type: "POST",
+            data: { action: "leorickey_import_settings", nonce: leorickey_admin.nonce, settings_json: json },
+            success: function (response) {
+                if (response.success) {
+                    $status.text(response.data.message).css("color", "#16a34a");
+                    setTimeout(function () { location.reload(); }, 1200);
+                } else {
+                    $status.text((response.data && response.data.message) || "Error").css("color", "#dc2626");
+                }
+            },
+            error: function () { $status.text("Connection error.").css("color", "#dc2626"); }
         });
     });
 });

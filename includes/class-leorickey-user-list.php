@@ -59,51 +59,55 @@ class Leorickey_User_List {
         ?>
         <div class="wrap leorickey-plugin-page leorickey-userlist-wrapper">
             <h1 class="wp-heading-inline">User List <span class="leorickey-version-badge">v<?php echo esc_html(LEORICKEY_VERSION); ?></span></h1>
-            
-            <div class="tablenav top">
-                <button type="button" id="export-users" class="button">
-                    Export to CSV
-                </button>
-            </div>
-
-            <table class="wp-list-table widefat fixed striped">
-                <thead>
-                    <tr>
-                        <th>Name</th>
-                        <th>Email</th>
-                        <th>Profession</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($users as $user): ?>
-                        <tr>
-                            <td><?php echo esc_html($user->name); ?></td>
-                            <td><?php echo esc_html($user->email); ?></td>
-                            <td><?php echo esc_html($user->profession); ?></td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-
-            <?php if ($total_pages > 1): ?>
-                <div class="tablenav bottom">
-                    <div class="tablenav-pages">
-                        <span class="displaying-num">
-                            <?php printf(_n('%s item', '%s items', $total_users), number_format_i18n($total_users)); ?>
-                        </span>
-                        <?php
-                        echo paginate_links(array(
-                            'base' => add_query_arg('paged', '%#%'),
-                            'format' => '',
-                            'prev_text' => __('&laquo;'),
-                            'next_text' => __('&raquo;'),
-                            'total' => $total_pages,
-                            'current' => $current_page
-                        ));
-                        ?>
+            <div class="leorickey-dashboard-shell">
+                <?php Leorickey_Admin_Settings::render_admin_nav('leorickey-user-list'); ?>
+                <div class="leorickey-dashboard-content">
+                    <div class="tablenav top">
+                        <button type="button" id="export-users" class="button">
+                            Export to CSV
+                        </button>
                     </div>
+
+                    <table class="wp-list-table widefat fixed striped">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Email</th>
+                                <th>Profession</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($users as $user): ?>
+                                <tr>
+                                    <td><?php echo esc_html($user->name); ?></td>
+                                    <td><?php echo esc_html($user->email); ?></td>
+                                    <td><?php echo esc_html($user->profession); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+
+                    <?php if ($total_pages > 1): ?>
+                        <div class="tablenav bottom">
+                            <div class="tablenav-pages">
+                                <span class="displaying-num">
+                                    <?php printf(_n('%s item', '%s items', $total_users), number_format_i18n($total_users)); ?>
+                                </span>
+                                <?php
+                                echo paginate_links(array(
+                                    'base' => add_query_arg('paged', '%#%'),
+                                    'format' => '',
+                                    'prev_text' => __('&laquo;'),
+                                    'next_text' => __('&raquo;'),
+                                    'total' => $total_pages,
+                                    'current' => $current_page
+                                ));
+                                ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
-            <?php endif; ?>
+            </div>
         </div>
 
         <script>

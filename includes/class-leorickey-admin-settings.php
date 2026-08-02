@@ -14,8 +14,18 @@ class Leorickey_Admin_Settings {
     private function is_own_admin_page($hook) {
         $own_hooks = array(
             'toplevel_page_' . $this->plugin_name,
+            $this->plugin_name . '_page_leorickey-ai-settings',
+            $this->plugin_name . '_page_leorickey-chat-widget',
+            $this->plugin_name . '_page_leorickey-home-screen',
+            $this->plugin_name . '_page_leorickey-knowledge-base',
+            $this->plugin_name . '_page_leorickey-conversations',
+            $this->plugin_name . '_page_leorickey-analytics',
+            $this->plugin_name . '_page_leorickey-integrations',
+            $this->plugin_name . '_page_leorickey-forms',
             $this->plugin_name . '_page_leorickey-user-list',
             $this->plugin_name . '_page_leorickey-smtp-settings',
+            $this->plugin_name . '_page_leorickey-error-logs',
+            $this->plugin_name . '_page_leorickey-tools',
         );
         return in_array($hook, $own_hooks, true);
     }
@@ -30,51 +40,303 @@ class Leorickey_Admin_Settings {
         wp_localize_script($this->plugin_name,'leorickey_admin',array('ajax_url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('leorickey_admin_nonce')));
         wp_add_inline_script($this->plugin_name, "jQuery(function($){ $('.leorickey-color-picker').wpColorPicker(); });");
     }
-    public function add_plugin_admin_menu() {
-        add_menu_page(__('WP AssistLEO Settings','leorickey'),'WP AssistLEO','manage_options',$this->plugin_name,array( $this,'create_admin_page'),'dashicons-format-chat',100);
+
+    /**
+     * Shared left-hand navigation rendered on every one of this plugin's
+     * admin pages (real WP submenu pages now, not JS tabs) so the
+     * navigation stays visually identical no matter which page you're
+     * on. Reuses the exact .leorickey-sidebar-nav / .leorickey-side-tab
+     * markup and CSS that already existed for the old single-page tab
+     * shell - only the anchors now point at real page URLs.
+     */
+    public static function render_admin_nav($current_slug) {
+        $items = array(
+            'leorickey-ai'             => array('label' => __('Dashboard', 'leorickey'), 'icon' => 'dashicons-dashboard', 'cap' => 'manage_options'),
+            'leorickey-ai-settings'    => array('label' => __('AI Settings', 'leorickey'), 'icon' => 'dashicons-admin-generic', 'cap' => 'manage_options'),
+            'leorickey-chat-widget'    => array('label' => __('Chat Widget', 'leorickey'), 'icon' => 'dashicons-format-chat', 'cap' => 'manage_options'),
+            'leorickey-home-screen'    => array('label' => __('Home Screen', 'leorickey'), 'icon' => 'dashicons-admin-home', 'cap' => 'manage_options'),
+            'leorickey-knowledge-base' => array('label' => __('Knowledge Base', 'leorickey'), 'icon' => 'dashicons-welcome-learn-more', 'cap' => 'manage_leorickey_training'),
+            'leorickey-conversations'  => array('label' => __('Conversations', 'leorickey'), 'icon' => 'dashicons-format-status', 'cap' => 'manage_options'),
+            'leorickey-analytics'      => array('label' => __('Analytics', 'leorickey'), 'icon' => 'dashicons-chart-bar', 'cap' => 'manage_options'),
+            'leorickey-integrations'   => array('label' => __('Integrations', 'leorickey'), 'icon' => 'dashicons-admin-links', 'cap' => 'manage_options'),
+            'leorickey-forms'          => array('label' => __('Forms', 'leorickey'), 'icon' => 'dashicons-email-alt', 'cap' => 'manage_options'),
+            'leorickey-user-list'      => array('label' => __('Users', 'leorickey'), 'icon' => 'dashicons-groups', 'cap' => 'manage_options'),
+            'leorickey-smtp-settings'  => array('label' => __('SMTP', 'leorickey'), 'icon' => 'dashicons-email', 'cap' => 'manage_options'),
+            'leorickey-error-logs'     => array('label' => __('Error Logs', 'leorickey'), 'icon' => 'dashicons-warning', 'cap' => 'manage_options'),
+            'leorickey-tools'          => array('label' => __('Tools', 'leorickey'), 'icon' => 'dashicons-admin-tools', 'cap' => 'manage_options'),
+        );
+        echo '<nav class="leorickey-sidebar-nav">';
+        foreach ($items as $slug => $item) {
+            if (!current_user_can($item['cap'])) { continue; }
+            $url = admin_url('admin.php?page=' . $slug);
+            $active = ($slug === $current_slug) ? ' active' : '';
+            printf(
+                '<a href="%s" class="leorickey-side-tab%s"><span class="dashicons %s"></span> %s</a>',
+                esc_url($url), esc_attr($active), esc_attr($item['icon']), esc_html($item['label'])
+            );
+        }
+        echo '</nav>';
     }
-    public function create_admin_page() {
-        settings_errors(); ?>
+
+    /**
+     * First batch of top-level submenus, registered at the default
+     * admin_menu priority (10). Users (Leorickey_User_List) and SMTP
+     * (Leorickey_SMTP_Settings) register their own submenus on the same
+     * default priority, right after this one runs - so they land
+     * naturally between Forms and Error Logs, matching the required
+     * final navigation order without those classes needing any changes.
+     */
+    public function add_plugin_admin_menu() {
+        add_menu_page(__('WP AssistLEO Settings','leorickey'),'WP AssistLEO','manage_options',$this->plugin_name,array( $this,'render_dashboard_page'),'dashicons-format-chat',100);
+        add_submenu_page($this->plugin_name, __('Dashboard','leorickey'), __('Dashboard','leorickey'), 'manage_options', $this->plugin_name, array($this, 'render_dashboard_page'));
+        add_submenu_page($this->plugin_name, __('AI Settings','leorickey'), __('AI Settings','leorickey'), 'manage_options', 'leorickey-ai-settings', array($this, 'render_ai_settings_page'));
+        add_submenu_page($this->plugin_name, __('Chat Widget','leorickey'), __('Chat Widget','leorickey'), 'manage_options', 'leorickey-chat-widget', array($this, 'render_chat_widget_page'));
+        add_submenu_page($this->plugin_name, __('Home Screen','leorickey'), __('Home Screen','leorickey'), 'manage_options', 'leorickey-home-screen', array($this, 'render_home_screen_page'));
+        add_submenu_page($this->plugin_name, __('Knowledge Base','leorickey'), __('Knowledge Base','leorickey'), 'manage_leorickey_training', 'leorickey-knowledge-base', array($this, 'render_knowledge_base_page'));
+        add_submenu_page($this->plugin_name, __('Conversations','leorickey'), __('Conversations','leorickey'), 'manage_options', 'leorickey-conversations', array($this, 'render_conversations_page'));
+        add_submenu_page($this->plugin_name, __('Analytics','leorickey'), __('Analytics','leorickey'), 'manage_options', 'leorickey-analytics', array($this, 'render_analytics_page'));
+        add_submenu_page($this->plugin_name, __('Integrations','leorickey'), __('Integrations','leorickey'), 'manage_options', 'leorickey-integrations', array($this, 'render_integrations_page'));
+        add_submenu_page($this->plugin_name, __('Forms','leorickey'), __('Forms','leorickey'), 'manage_options', 'leorickey-forms', array($this, 'render_forms_page'));
+    }
+
+    /**
+     * Second batch, registered at a later priority (20) so it always
+     * renders after the Users/SMTP submenus added by their own classes
+     * at the default priority - completing the required order:
+     * ... Forms, Users, SMTP, Error Logs, Tools.
+     */
+    public function add_plugin_admin_menu_late() {
+        add_submenu_page($this->plugin_name, __('Error Logs','leorickey'), __('Error Logs','leorickey'), 'manage_options', 'leorickey-error-logs', array($this, 'render_error_logs_page'));
+        add_submenu_page($this->plugin_name, __('Tools','leorickey'), __('Tools','leorickey'), 'manage_options', 'leorickey-tools', array($this, 'render_tools_page'));
+    }
+
+    private function page_header($title) {
+        printf('<h1>%s <span class="leorickey-version-badge">v%s</span></h1>', esc_html($title), esc_html($this->version));
+    }
+
+    public function render_dashboard_page() {
+        settings_errors();
+        ?>
         <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
-            <h1><?php echo esc_html( get_admin_page_title() ); ?> <span class="leorickey-version-badge">v<?php echo esc_html($this->version); ?></span></h1>
+            <?php $this->page_header(__('Dashboard', 'leorickey')); ?>
             <div class="leorickey-dashboard-shell">
-                <nav class="leorickey-sidebar-nav">
-                    <a href="#tab-dashboard" class="leorickey-side-tab active" data-tab="tab-dashboard"><span class="dashicons dashicons-dashboard"></span> <?php _e('Dashboard', 'leorickey'); ?></a>
-                    <a href="#tab-1" class="leorickey-side-tab" data-tab="tab-1"><span class="dashicons dashicons-admin-generic"></span> <?php _e('AI Settings', 'leorickey'); ?></a>
-                    <a href="#tab-3" class="leorickey-side-tab" data-tab="tab-3"><span class="dashicons dashicons-format-chat"></span> <?php _e('Chat Widget', 'leorickey'); ?></a>
-                    <a href="#tab-5" class="leorickey-side-tab" data-tab="tab-5"><span class="dashicons dashicons-admin-appearance"></span> <?php _e('Appearance', 'leorickey'); ?></a>
-                    <a href="#tab-conversations" class="leorickey-side-tab" data-tab="tab-conversations"><span class="dashicons dashicons-format-status"></span> <?php _e('Conversations', 'leorickey'); ?></a>
-                    <a href="#tab-analytics" class="leorickey-side-tab" data-tab="tab-analytics"><span class="dashicons dashicons-chart-bar"></span> <?php _e('Analytics', 'leorickey'); ?></a>
-                    <?php if (current_user_can('manage_leorickey_training')): ?>
-                    <a href="#tab-training" class="leorickey-side-tab" data-tab="tab-training"><span class="dashicons dashicons-welcome-learn-more"></span> <?php _e('Training', 'leorickey'); ?></a>
-                    <?php endif; ?>
-                    <a href="#tab-2" class="leorickey-side-tab" data-tab="tab-2"><span class="dashicons dashicons-admin-links"></span> <?php _e('Integrations', 'leorickey'); ?></a>
-                    <a href="#tab-4" class="leorickey-side-tab" data-tab="tab-4"><span class="dashicons dashicons-email-alt"></span> <?php _e('Forms', 'leorickey'); ?></a>
-                    <a href="#tab-tools" class="leorickey-side-tab" data-tab="tab-tools"><span class="dashicons dashicons-admin-tools"></span> <?php _e('Tools', 'leorickey'); ?></a>
-                </nav>
+                <?php self::render_admin_nav('leorickey-ai'); ?>
                 <div class="leorickey-dashboard-content">
-                    <div id="tab-dashboard" class="tab-content active"><?php $this->render_dashboard_tab(); ?></div>
-                    <div id="tab-conversations" class="tab-content"><?php $this->render_conversations_tab(); ?></div>
-                    <div id="tab-analytics" class="tab-content"><?php $this->render_analytics_tab(); ?></div>
-                    <?php if (current_user_can('manage_leorickey_training')): ?>
-                    <div id="tab-training" class="tab-content"><?php $this->render_training_tab(); ?></div>
-                    <?php endif; ?>
-                    <form method="post" action="options.php">
-                    <?php settings_fields( 'leorickey_option_group' );?>
-                    <div id="tab-1" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-api' ); ?></div>
-                    <div id="tab-2" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-contact' ); ?></div>
-                    <div id="tab-3" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-chatbox' ); ?></div>
-                    <div id="tab-4" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-forms' ); ?></div>
-                    <div id="tab-5" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-style' ); ?></div>
-                    <?php submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
-                    </form>
-                    <div id="tab-tools" class="tab-content"><?php $this->render_tools_tab(); ?></div>
+                    <?php $this->render_dashboard_tab(); ?>
                 </div>
             </div>
-
         </div>
         <?php
     }
+
+    public function render_ai_settings_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('AI Settings', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-ai-settings'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        do_settings_sections( $this->plugin_name . '-api' );
+                        do_settings_sections( $this->plugin_name . '-behaviour' );
+                        do_settings_sections( $this->plugin_name . '-security' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_chat_widget_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Chat Widget', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-chat-widget'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        do_settings_sections( $this->plugin_name . '-chatbox' );
+                        do_settings_sections( $this->plugin_name . '-style' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_home_screen_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Home Screen', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-home-screen'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        do_settings_sections( $this->plugin_name . '-home' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_knowledge_base_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Knowledge Base', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-knowledge-base'); ?>
+                <div class="leorickey-dashboard-content">
+                    <?php if (current_user_can('manage_options')): ?>
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        // Hidden sentinel: the Help Center toggle is the
+                        // only field on this form, and unchecked checkboxes
+                        // are omitted from POST entirely - without this,
+                        // sanitize() couldn't tell "this form submitted,
+                        // box unchecked" apart from "a different page's
+                        // form submitted", and the toggle could never be
+                        // turned back off.
+                        echo '<input type="hidden" name="leorickey_options[kb_form_marker]" value="1" />';
+                        do_settings_sections( $this->plugin_name . '-kb' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true); ?>
+                    </form>
+                    <?php endif; ?>
+                    <?php $this->render_training_tab(); ?>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_conversations_page() {
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Conversations', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-conversations'); ?>
+                <div class="leorickey-dashboard-content">
+                    <?php $this->render_conversations_tab(); ?>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_analytics_page() {
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Analytics', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-analytics'); ?>
+                <div class="leorickey-dashboard-content">
+                    <?php $this->render_analytics_tab(); ?>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_integrations_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Integrations', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-integrations'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        do_settings_sections( $this->plugin_name . '-contact' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_forms_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Forms', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-forms'); ?>
+                <div class="leorickey-dashboard-content">
+                    <form method="post" action="options.php">
+                        <?php settings_fields( 'leorickey_option_group' );
+                        do_settings_sections( $this->plugin_name . '-forms' );
+                        submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Error Logs - no capture mechanism exists anywhere in the plugin
+     * yet (nothing writes error entries today), so this is a structural
+     * shell only: the retention setting and an honest empty state.
+     * Actually recording errors is business logic for a later phase.
+     */
+    public function render_error_logs_page() {
+        settings_errors();
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Error Logs', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-error-logs'); ?>
+                <div class="leorickey-dashboard-content">
+                    <div class="leorickey-card">
+                        <h2><?php esc_html_e('Error Log', 'leorickey'); ?></h2>
+                        <p class="description"><?php esc_html_e('Search, severity filter, date filter, export, and delete controls will appear here once error logging is recorded.', 'leorickey'); ?></p>
+                        <p class="description"><?php esc_html_e('No errors have been logged.', 'leorickey'); ?></p>
+                    </div>
+                    <div class="leorickey-card">
+                        <h2><?php esc_html_e('Auto Cleanup', 'leorickey'); ?></h2>
+                        <form method="post" action="options.php">
+                            <?php settings_fields( 'leorickey_option_group' );
+                            do_settings_sections( $this->plugin_name . '-errorlogs' );
+                            submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true); ?>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    public function render_tools_page() {
+        ?>
+        <div class="wrap leorickey-plugin-page leorickey-admin-wrapper">
+            <?php $this->page_header(__('Tools', 'leorickey')); ?>
+            <div class="leorickey-dashboard-shell">
+                <?php self::render_admin_nav('leorickey-tools'); ?>
+                <div class="leorickey-dashboard-content">
+                    <?php
+                    $this->render_tools_tab();
+                    $this->render_maintenance_card();
+                    $this->render_backup_import_card();
+                    $this->render_system_information();
+                    ?>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
     /**
      * Dashboard tab - real numbers pulled from the plugin's own tables,
      * not placeholder/fake stats. Gives an at-a-glance health check.
@@ -155,7 +417,65 @@ class Leorickey_Admin_Settings {
         <?php if (!$api_key_set): ?>
         <div class="notice notice-error"><p><?php _e('Add your OpenAI API key in the AI Settings tab to activate the chatbot.', 'leorickey'); ?></p></div>
         <?php endif; ?>
+        <?php $this->render_dashboard_quick_actions(); ?>
+        <?php $this->render_dashboard_suggestions($options, $api_key_set, $unanswered_topics, $trained_answers); ?>
         <?php
+    }
+
+    /**
+     * Quick shortcuts to the pages an admin visits most often. Links
+     * only - Dashboard itself stays informational-only per spec.
+     */
+    private function render_dashboard_quick_actions() {
+        $links = [
+            ['url' => admin_url('admin.php?page=leorickey-knowledge-base'), 'icon' => 'dashicons-welcome-learn-more', 'label' => __('Train AI', 'leorickey')],
+            ['url' => admin_url('admin.php?page=leorickey-conversations'), 'icon' => 'dashicons-format-status', 'label' => __('Conversations', 'leorickey')],
+            ['url' => admin_url('admin.php?page=leorickey-user-list'), 'icon' => 'dashicons-groups', 'label' => __('Users', 'leorickey')],
+            ['url' => admin_url('admin.php?page=leorickey-error-logs'), 'icon' => 'dashicons-warning', 'label' => __('Error Logs', 'leorickey')],
+            ['url' => admin_url('admin.php?page=leorickey-tools'), 'icon' => 'dashicons-download', 'label' => __('Export Settings', 'leorickey')],
+        ];
+        echo '<div class="leorickey-card"><h2>' . esc_html__('Quick Actions', 'leorickey') . '</h2><div class="leorickey-ai-back-cols" style="flex-wrap:wrap;">';
+        foreach ($links as $link) {
+            printf('<a class="button" href="%s"><span class="dashicons %s" style="vertical-align:middle;"></span> %s</a>', esc_url($link['url']), esc_attr($link['icon']), esc_html($link['label']));
+        }
+        echo '</div></div>';
+    }
+
+    /**
+     * Actionable, data-backed suggestions only - each one is derived
+     * from settings/stats already computed above, never fabricated.
+     */
+    private function render_dashboard_suggestions($options, $api_key_set, $unanswered_topics, $trained_answers) {
+        $suggestions = [];
+        if (!$api_key_set) {
+            $suggestions[] = ['text' => __('No OpenAI API key configured - the chatbot cannot respond until one is added.', 'leorickey'), 'url' => admin_url('admin.php?page=leorickey-ai-settings'), 'cta' => __('Add API Key', 'leorickey')];
+        }
+        if ($unanswered_topics > 0) {
+            $suggestions[] = [
+                'text' => sprintf(_n('%d question your visitors asked has no good answer yet.', '%d questions your visitors asked have no good answer yet.', $unanswered_topics, 'leorickey'), $unanswered_topics),
+                'url' => admin_url('admin.php?page=leorickey-analytics'), 'cta' => __('Review', 'leorickey'),
+            ];
+        }
+        if ($trained_answers === 0) {
+            $suggestions[] = ['text' => __('No trained answers yet - add a few Q&A pairs to improve response accuracy.', 'leorickey'), 'url' => admin_url('admin.php?page=leorickey-knowledge-base'), 'cta' => __('Train Now', 'leorickey')];
+        }
+        $feature_enabled = function ($opt) { return !isset($opt['enable']) || $opt['enable'] === 'yes'; };
+        $disabled_modules = [];
+        foreach (['chat_with_ai' => __('Chat with AI', 'leorickey'), 'find_jobs' => __('Find Jobs', 'leorickey'), 'cv_analysis' => __('CV Analysis', 'leorickey'), 'interview_with_ai' => __('Interview with AI', 'leorickey')] as $key => $label) {
+            if (!$feature_enabled($options[$key] ?? [])) { $disabled_modules[] = $label; }
+        }
+        if (!empty($disabled_modules)) {
+            $suggestions[] = ['text' => sprintf(__('Disabled modules: %s.', 'leorickey'), implode(', ', $disabled_modules)), 'url' => admin_url('admin.php?page=leorickey-chat-widget'), 'cta' => __('Review', 'leorickey')];
+        }
+        if (empty($suggestions)) { return; }
+        echo '<div class="leorickey-card"><h2>' . esc_html__('AI Suggestions', 'leorickey') . '</h2><ul style="margin:0;">';
+        foreach ($suggestions as $s) {
+            echo '<li style="padding:8px 0;border-bottom:1px solid #f2f3f5;display:flex;justify-content:space-between;align-items:center;gap:12px;">';
+            echo '<span>' . esc_html($s['text']) . '</span>';
+            printf('<a class="button button-small" href="%s">%s</a>', esc_url($s['url']), esc_html($s['cta']));
+            echo '</li>';
+        }
+        echo '</ul></div>';
     }
 
     /**
@@ -174,8 +494,93 @@ class Leorickey_Admin_Settings {
         </div>
         <div class="leorickey-card">
             <h2><?php _e('Export Settings', 'leorickey'); ?> <?php $this->tooltip(__('Copy this JSON to quickly apply the same settings on another site running this plugin.', 'leorickey')); ?></h2>
-            <p class="description"><?php _e('Select all and copy - paste this into another site\'s Import box (coming soon) or keep it as a backup.', 'leorickey'); ?></p>
+            <p class="description"><?php _e('Select all and copy - paste this into the Import Settings box on the Tools page of another site running this plugin, or keep it as a backup.', 'leorickey'); ?></p>
             <textarea readonly rows="10" class="leorickey-export-box" onclick="this.select();"><?php echo esc_textarea($export_json); ?></textarea>
+        </div>
+        <?php
+    }
+
+    /**
+     * Maintenance card - Repair Database reuses the exact same
+     * table-creation code that already runs automatically on version
+     * changes (Leorickey_Activation::maybe_repair_tables), just forced
+     * on demand. Clear Cache flushes WordPress's own object cache -
+     * this plugin has no cache of its own to invalidate.
+     */
+    private function render_maintenance_card() {
+        ?>
+        <div class="leorickey-card">
+            <h2><?php esc_html_e('Maintenance', 'leorickey'); ?></h2>
+            <p>
+                <button type="button" class="button" id="leorickey-repair-db-btn"><?php esc_html_e('Repair Database', 'leorickey'); ?></button>
+                <span id="leorickey-repair-db-status" style="margin-left:10px;"></span>
+            </p>
+            <p class="description"><?php esc_html_e('Re-checks and recreates any missing plugin database tables/columns. Existing data is never touched.', 'leorickey'); ?></p>
+            <p>
+                <button type="button" class="button" id="leorickey-clear-cache-btn"><?php esc_html_e('Clear Cache', 'leorickey'); ?></button>
+                <span id="leorickey-clear-cache-status" style="margin-left:10px;"></span>
+            </p>
+            <p class="description"><?php esc_html_e('Clears the WordPress object cache.', 'leorickey'); ?></p>
+        </div>
+        <?php
+    }
+
+    /**
+     * Import counterpart to the existing Export Settings box - reuses
+     * the same sanitize() pipeline that the normal settings form uses,
+     * so imported values go through identical validation.
+     */
+    private function render_backup_import_card() {
+        ?>
+        <div class="leorickey-card">
+            <h2><?php esc_html_e('Import Settings', 'leorickey'); ?></h2>
+            <p class="description"><?php esc_html_e('Paste settings JSON exported from another site running this plugin, then click Import.', 'leorickey'); ?></p>
+            <textarea rows="8" class="leorickey-export-box" id="leorickey-import-json" placeholder="{...}"></textarea>
+            <p>
+                <button type="button" class="button button-primary" id="leorickey-import-settings-btn"><?php esc_html_e('Import Settings', 'leorickey'); ?></button>
+                <span id="leorickey-import-settings-status" style="margin-left:10px;"></span>
+            </p>
+        </div>
+        <?php
+    }
+
+    /**
+     * System Information - plain diagnostic display for support
+     * requests, computed directly from WordPress/PHP/MySQL core APIs.
+     */
+    private function render_system_information() {
+        global $wpdb;
+        if (!function_exists('get_plugins')) {
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+        }
+        $theme = wp_get_theme();
+        $active_plugin_names = array();
+        $all_plugins = get_plugins();
+        foreach ((array) get_option('active_plugins', array()) as $plugin_file) {
+            if (isset($all_plugins[$plugin_file])) {
+                $active_plugin_names[] = $all_plugins[$plugin_file]['Name'] . ' ' . $all_plugins[$plugin_file]['Version'];
+            }
+        }
+        $info_lines = array(
+            __('Plugin Version', 'leorickey') => LEORICKEY_VERSION,
+            __('WordPress Version', 'leorickey') => get_bloginfo('version'),
+            __('PHP Version', 'leorickey') => PHP_VERSION,
+            __('MySQL Version', 'leorickey') => $wpdb->db_version(),
+            __('Active Theme', 'leorickey') => trim($theme->get('Name') . ' ' . $theme->get('Version')),
+            __('Active Plugins', 'leorickey') => implode(', ', $active_plugin_names),
+        );
+        $info_text = '';
+        foreach ($info_lines as $label => $value) { $info_text .= $label . ': ' . $value . "\n"; }
+        ?>
+        <div class="leorickey-card">
+            <h2><?php esc_html_e('System Information', 'leorickey'); ?></h2>
+            <table class="wp-list-table widefat fixed striped"><tbody>
+            <?php foreach ($info_lines as $label => $value): ?>
+                <tr><td style="width:200px;"><b><?php echo esc_html($label); ?></b></td><td><?php echo esc_html($value); ?></td></tr>
+            <?php endforeach; ?>
+            </tbody></table>
+            <textarea readonly rows="6" class="leorickey-export-box" onclick="this.select();"><?php echo esc_textarea($info_text); ?></textarea>
+            <p class="description"><?php esc_html_e('Select all and copy for support requests.', 'leorickey'); ?></p>
         </div>
         <?php
     }
@@ -236,10 +641,6 @@ class Leorickey_Admin_Settings {
         echo '</tbody></table>';
     }
 
-    /**
-     * Small (?) tooltip icon with hover text, used next to field labels
-     * throughout the settings pages so every setting is self-explanatory.
-     */
     /**
      * Conversations tab - shows every visitor who has a persistent
      * message history, with a quick way to read the actual thread. Uses
@@ -342,6 +743,7 @@ class Leorickey_Admin_Settings {
         $total_gaps = (int) $wpdb->get_var("SELECT COUNT(*) FROM $gaps_table");
         $top_category = $wpdb->get_var("SELECT category FROM $gaps_table GROUP BY category ORDER BY SUM(request_count) DESC LIMIT 1");
         $rows = $wpdb->get_results("SELECT topic, category, request_type, request_count, last_requested FROM $gaps_table ORDER BY request_count DESC, last_requested DESC LIMIT 50");
+        $top_categories = $wpdb->get_results("SELECT category, SUM(request_count) as total FROM $gaps_table WHERE category != '' GROUP BY category ORDER BY total DESC LIMIT 10");
 
         // Daily message volume for the last 14 days, for the chart below.
         $daily_raw = $wpdb->get_results("SELECT DATE(created_at) as day, COUNT(*) as total FROM $history_table WHERE created_at >= DATE_SUB(NOW(), INTERVAL 14 DAY) GROUP BY DATE(created_at)");
@@ -382,12 +784,28 @@ class Leorickey_Admin_Settings {
             <?php $this->render_bar_chart($daily_series); ?>
         </div>
         <div class="leorickey-card">
-            <h2><?php _e('What Visitors Ask That Your Site Can\'t Answer', 'leorickey'); ?> <?php $this->tooltip(__('Use this list as content ideas - the higher the count, the more visitors wanted this.', 'leorickey')); ?></h2>
+            <h2><?php esc_html_e('Popular Content', 'leorickey'); ?></h2>
+            <?php if (empty($top_categories)): ?>
+                <p class="description"><?php esc_html_e('No category data yet.', 'leorickey'); ?></p>
+            <?php else: ?>
+            <table class="wp-list-table widefat fixed striped">
+                <thead><tr><th><?php esc_html_e('Top Categories', 'leorickey'); ?></th><th><?php esc_html_e('Times Asked', 'leorickey'); ?></th></tr></thead>
+                <tbody>
+                <?php foreach ($top_categories as $c): ?>
+                    <tr><td><?php echo esc_html($c->category); ?></td><td><?php echo esc_html($c->total); ?></td></tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+            <?php endif; ?>
+            <p class="description" style="margin-top:10px;"><?php esc_html_e('Most Used Features: not yet tracked - the per-conversation feature used is not currently recorded.', 'leorickey'); ?></p>
+        </div>
+        <div class="leorickey-card">
+            <h2><?php _e('What Visitors Ask That Your Site Can\'t Answer', 'leorickey'); ?> <?php $this->tooltip(__('Use this list as content ideas - the higher the count, the more visitors wanted this. Turn any of these into a trained answer.', 'leorickey')); ?></h2>
             <?php if (empty($rows)): ?>
                 <p class="description"><?php _e('No content gaps recorded yet - great sign, or the chatbot hasn\'t had many visitors yet.', 'leorickey'); ?></p>
             <?php else: ?>
             <table class="wp-list-table widefat fixed striped">
-                <thead><tr><th><?php _e('Topic', 'leorickey'); ?></th><th><?php _e('Category', 'leorickey'); ?></th><th><?php _e('Type', 'leorickey'); ?></th><th><?php _e('Times Asked', 'leorickey'); ?></th><th><?php _e('Last Asked', 'leorickey'); ?></th></tr></thead>
+                <thead><tr><th><?php _e('Topic', 'leorickey'); ?></th><th><?php _e('Category', 'leorickey'); ?></th><th><?php _e('Type', 'leorickey'); ?></th><th><?php _e('Times Asked', 'leorickey'); ?></th><th><?php _e('Last Asked', 'leorickey'); ?></th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($rows as $r): ?>
                     <tr>
@@ -396,6 +814,7 @@ class Leorickey_Admin_Settings {
                         <td><?php echo esc_html($r->request_type); ?></td>
                         <td><?php echo esc_html($r->request_count); ?></td>
                         <td><?php echo esc_html($r->last_requested); ?></td>
+                        <td><a class="button button-small" href="<?php echo esc_url(admin_url('admin.php?page=leorickey-knowledge-base')); ?>"><?php esc_html_e('Train This', 'leorickey'); ?></a></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -600,6 +1019,58 @@ class Leorickey_Admin_Settings {
     }
 
     /**
+     * Repair Database (Tools) - reuses the exact same table-creation
+     * routine that already runs automatically on version bumps, just
+     * forced regardless of the stored schema version.
+     */
+    public function ajax_repair_database() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+            return;
+        }
+        require_once LEORICKEY_PLUGIN_DIR . 'includes/class-leorickey-activation.php';
+        Leorickey_Activation::maybe_repair_tables(true);
+        wp_send_json_success(['message' => 'Database tables checked and repaired.']);
+    }
+
+    /**
+     * Clear Cache (Tools) - this plugin maintains no cache of its own;
+     * this flushes WordPress's own object cache.
+     */
+    public function ajax_clear_cache() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+            return;
+        }
+        wp_cache_flush();
+        wp_send_json_success(['message' => 'Cache cleared.']);
+    }
+
+    /**
+     * Import Settings (Tools) - runs the pasted JSON through the exact
+     * same sanitize() callback the normal settings form uses, so
+     * imported values are validated identically either way.
+     */
+    public function ajax_import_settings() {
+        check_ajax_referer('leorickey_admin_nonce', 'nonce');
+        if (!current_user_can('manage_options')) {
+            wp_send_json_error(['message' => 'Permission denied.']);
+            return;
+        }
+        $raw = isset($_POST['settings_json']) ? wp_unslash($_POST['settings_json']) : '';
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            wp_send_json_error(['message' => 'That is not valid settings JSON.']);
+            return;
+        }
+        $sanitized = $this->sanitize($decoded);
+        update_option('leorickey_options', $sanitized);
+        wp_send_json_success(['message' => 'Settings imported successfully.']);
+    }
+
+    /**
      * Renders a simple, dependency-free SVG bar chart. Deliberately not
      * using Chart.js/a CDN here - one less external request, one less
      * thing that can silently fail to load on a slow or restricted host.
@@ -638,24 +1109,37 @@ class Leorickey_Admin_Settings {
     }
     public function register_settings() {
         register_setting('leorickey_option_group','leorickey_options',array($this,'sanitize'));
-        add_settings_section('leorickey_api_section', __('ChatGPT API Credentials','leorickey'),null,$this->plugin_name.'-api');
+
+        // ===== AI Settings page: API credentials =====
+        add_settings_section('leorickey_api_section', __('OpenAI API Credentials','leorickey'),null,$this->plugin_name.'-api');
         add_settings_field('api_key',$this->label_with_tip(__('API Key','leorickey'), __('Your OpenAI secret key (starts with sk-). Required for the chatbot to respond at all.', 'leorickey')),array($this,'api_key_callback'),$this->plugin_name.'-api','leorickey_api_section');
         add_settings_field('ai_model',$this->label_with_tip(__('AI Model','leorickey'), __('Which OpenAI model answers chats. If OpenAI retires a model, change it here - no code edit needed.', 'leorickey')),array($this,'ai_model_callback'),$this->plugin_name.'-api','leorickey_api_section');
-        add_settings_field('rate_limit',$this->label_with_tip(__('Rate Limit','leorickey'), __('Caps how many messages one visitor can send in a short time, protecting your OpenAI bill from abuse.', 'leorickey')),array($this,'rate_limit_callback'),$this->plugin_name.'-api','leorickey_api_section');
-        add_settings_field('online_status_text',$this->label_with_tip(__('Header Status Text','leorickey'), __('Small text under the bot\'s name in the chat header, e.g. "Online".', 'leorickey')),array($this,'online_status_callback'),$this->plugin_name.'-api','leorickey_api_section');
-        add_settings_field('history_retention',$this->label_with_tip(__('Chat History Retention','leorickey'), __('How many days a returning visitor\'s conversation is remembered before being auto-deleted.', 'leorickey')),array($this,'history_retention_callback'),$this->plugin_name.'-api','leorickey_api_section');
-        add_settings_section('leorickey_contact_section',__('Contact & Social Media','leorickey'),null,$this->plugin_name.'-contact');
-        add_settings_field('phone_number',__( 'Phone Number','leorickey' ),array($this,'phone_number_callback'),$this->plugin_name.'-contact','leorickey_contact_section');
-        add_settings_field('email_address',__('Email Address','leorickey'),array($this,'email_address_callback'),$this->plugin_name.'-contact', 'leorickey_contact_section');
-        add_settings_field('whatsapp_number',__('WhatsApp Number','leorickey'),array($this,'whatsapp_number_callback'),$this->plugin_name.'-contact','leorickey_contact_section' );
-        add_settings_field('social_links',__('Social Media Links','leorickey'),array($this,'social_links_callback'),$this->plugin_name.'-contact','leorickey_contact_section');
-        add_settings_section('leorickey_chatbox_section',__('Chatbox','leorickey'),null,$this->plugin_name.'-chatbox');
+
+        // ===== AI Settings page: AI Behaviour =====
+        add_settings_section('leorickey_behaviour_section', __('AI Behaviour','leorickey'),null,$this->plugin_name.'-behaviour');
+        add_settings_field('api_temperature',$this->label_with_tip(__('Temperature','leorickey'), __('Controls response randomness, from 0 (focused/deterministic) to 2 (more creative/varied).', 'leorickey')),array($this,'api_temperature_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+        add_settings_field('api_max_tokens',$this->label_with_tip(__('Max Tokens','leorickey'), __('Upper limit on how long a single AI reply can be.', 'leorickey')),array($this,'api_max_tokens_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+        add_settings_field('conversation_memory_enabled',$this->label_with_tip(__('Conversation Memory','leorickey'), __('When on, the AI can recall a returning visitor\'s earlier messages. Affects AI responses only - separate from the Conversations page, which is reporting/history.', 'leorickey')),array($this,'conversation_memory_enabled_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+        add_settings_field('history_retention',$this->label_with_tip(__('Memory Duration','leorickey'), __('How many days a returning visitor\'s conversation is remembered before being auto-deleted.', 'leorickey')),array($this,'history_retention_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+        add_settings_field('streaming_enabled',$this->label_with_tip(__('Streaming','leorickey'), __('Stream AI replies token-by-token as they\'re generated, instead of waiting for the full response.', 'leorickey')),array($this,'streaming_enabled_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+        add_settings_field('typing_animation_enabled',$this->label_with_tip(__('Typing Animation','leorickey'), __('Show a "typing..." indicator while the AI is preparing a reply.', 'leorickey')),array($this,'typing_animation_enabled_callback'),$this->plugin_name.'-behaviour','leorickey_behaviour_section');
+
+        // ===== AI Settings page: Security =====
+        add_settings_section('leorickey_security_section', __('Security','leorickey'),null,$this->plugin_name.'-security');
+        add_settings_field('rate_limit',$this->label_with_tip(__('Rate Limit','leorickey'), __('Caps how many messages one visitor can send in a short time, protecting your OpenAI bill from abuse.', 'leorickey')),array($this,'rate_limit_callback'),$this->plugin_name.'-security','leorickey_security_section');
+        add_settings_field('api_timeout',$this->label_with_tip(__('Timeout','leorickey'), __('How many seconds to wait for an OpenAI response before giving up.', 'leorickey')),array($this,'api_timeout_callback'),$this->plugin_name.'-security','leorickey_security_section');
+        add_settings_field('api_retry_count',$this->label_with_tip(__('Retry Count','leorickey'), __('How many times to retry a failed OpenAI request before showing an error.', 'leorickey')),array($this,'api_retry_count_callback'),$this->plugin_name.'-security','leorickey_security_section');
+        add_settings_field('debug_mode',$this->label_with_tip(__('Debug Mode','leorickey'), __('Logs extra technical detail for administrators only. Never exposes sensitive information to visitors.', 'leorickey')),array($this,'debug_mode_callback'),$this->plugin_name.'-security','leorickey_security_section');
+
+        // ===== Chat Widget page: Branding & content =====
+        add_settings_section('leorickey_chatbox_section',__('Chat Widget','leorickey'),null,$this->plugin_name.'-chatbox');
+        add_settings_field('online_status_text',$this->label_with_tip(__('Online Status','leorickey'), __('Small text shown under the bot name in the chat header (e.g. "Online", "Usually replies in minutes").', 'leorickey')),array($this,'online_status_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('agent_image',__('Agent image','leorickey'),array($this,'chatbox_agent_picture_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
-        add_settings_field('chatbot_image',__('Chatbot image','leorickey'),array($this,'chatbox_chatbot_picture_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
+        add_settings_field('chatbot_image',$this->label_with_tip(__('Chatbot Icon (Logo / Floating Icon)','leorickey'), __('Used as both the header logo and the floating launcher icon.', 'leorickey')),array($this,'chatbox_chatbot_picture_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('use_demo_chatbot_icon',$this->label_with_tip(__('Use Demo Chatbot Icon','leorickey'), __('Use the built-in placeholder icon instead of a custom image URL.', 'leorickey')),array($this,'use_demo_chatbot_icon_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
-        add_settings_field('chatbox_main_header_title',__('Chatbot Title','leorickey'),array($this,'chatbox_main_header_title_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
+        add_settings_field('chatbox_main_header_title',__('Chatbot Name','leorickey'),array($this,'chatbox_main_header_title_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('welcome_message',$this->label_with_tip(__('Welcome Message','leorickey'), __('The first thing the bot says when a visitor opens the chat.', 'leorickey')),array($this,'welcome_message_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
-        add_settings_field('welcome_message_below',$this->label_with_tip(__('Chat Description','leorickey'), __('Short line shown above the quick-action buttons, e.g. "Choose what you need help with:".', 'leorickey')),array($this,'welcome_message_below_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
+        add_settings_field('welcome_message_below',$this->label_with_tip(__('Short Description','leorickey'), __('Short line shown above the quick-action buttons, e.g. "Choose what you need help with:".', 'leorickey')),array($this,'welcome_message_below_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('chat_with_ai',__('Chat With AI','leorickey'),array($this,'chatbox_chat_with_ai_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('chat_welcome_message',__('Chat With AI Welcome Message','leorickey'),array($this,'chatbox_chat_welcome_message_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('find_jobs',__('Find Jobs','leorickey' ),array($this,'chatbox_find_jobs_callback' ),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
@@ -668,22 +1152,7 @@ class Leorickey_Admin_Settings {
         add_settings_field('chat_expire', $this->label_with_tip(__('Expire chat','leorickey'), __('Minutes of inactivity before a visitor\'s open chat session resets.', 'leorickey')),array($this,'chatbox_chat_expire_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('suggested_questions',$this->label_with_tip(__('Suggested Questions','leorickey'), __('One per line - shown as quick-tap chips when the chat first opens, so visitors have something to click right away.', 'leorickey')),array($this,'suggested_questions_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
 
-        // Automation Section
-        // Automation Section (lives under Integrations - it's about
-        // coordinating with real people/hours, not widget appearance)
-        add_settings_section('leorickey_automation_section',__('Automation','leorickey'),null,$this->plugin_name.'-contact');
-        add_settings_field('business_hours_enabled',$this->label_with_tip(__('Enable Business Hours','leorickey'), __('When on, visitors chatting outside these hours see your Offline Message and the "Talk to a human" option is hidden until you\'re back.', 'leorickey')),array($this,'business_hours_enabled_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
-        add_settings_field('business_hours_range',__('Hours','leorickey'),array($this,'business_hours_range_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
-        add_settings_field('business_hours_days',__('Active Days','leorickey'),array($this,'business_hours_days_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
-        add_settings_field('offline_message',$this->label_with_tip(__('Offline Message','leorickey'), __('Shown to visitors when they open the chat outside business hours.', 'leorickey')),array($this,'offline_message_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
-        add_settings_field('human_handoff_email',$this->label_with_tip(__('Human Handoff Email','leorickey'), __('Where "Talk to a human" requests get sent. Leave blank to use your site\'s admin email.', 'leorickey')),array($this,'human_handoff_email_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
-        
-        // Form Integration Section
-        add_settings_section('leorickey_forms_section',__('Form Integration','leorickey'),array($this,'forms_section_callback'),$this->plugin_name.'-forms');
-        add_settings_field('form_destination_email',__('Form Destination Email','leorickey'),array($this,'form_destination_email_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
-        add_settings_field('forms_list',__('Available Forms','leorickey'),array($this,'forms_list_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
-
-        // Widget Style Section
+        // ===== Chat Widget page: Appearance =====
         add_settings_section('leorickey_style_section',__('Widget Appearance','leorickey'),null,$this->plugin_name.'-style');
         add_settings_field('primary_color',$this->label_with_tip(__('Primary Color','leorickey'), __('Main accent color: launcher button, your chat bubble, and links.', 'leorickey')),array($this,'primary_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
         add_settings_field('widget_position',$this->label_with_tip(__('Widget Position','leorickey'), __('Which corner of the screen the chat widget appears in.', 'leorickey')),array($this,'widget_position_callback'),$this->plugin_name.'-style','leorickey_style_section');
@@ -691,8 +1160,57 @@ class Leorickey_Admin_Settings {
         add_settings_field('header_bg_color',__('Header Background Color','leorickey'),array($this,'header_bg_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
         add_settings_field('bot_bubble_bg_color',__('Bot Bubble Background Color','leorickey'),array($this,'bot_bubble_bg_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
         add_settings_field('widget_corner_radius',$this->label_with_tip(__('Widget Corner Style','leorickey'), __('How rounded the chat window and message bubbles look.', 'leorickey')),array($this,'widget_corner_radius_callback'),$this->plugin_name.'-style','leorickey_style_section');
+        add_settings_field('widget_shadow',$this->label_with_tip(__('Widget Shadow','leorickey'), __('Show a soft drop shadow behind the chat window.', 'leorickey')),array($this,'widget_shadow_callback'),$this->plugin_name.'-style','leorickey_style_section');
         add_settings_field('theme_mode',$this->label_with_tip(__('Theme Mode','leorickey'), __('Light, Dark, or match the visitor\'s device setting automatically.', 'leorickey')),array($this,'theme_mode_callback'),$this->plugin_name.'-style','leorickey_style_section');
         add_settings_field('live_preview',__('Live Preview','leorickey'),array($this,'live_preview_callback'),$this->plugin_name.'-style','leorickey_style_section');
+
+        // ===== Home Screen page =====
+        add_settings_section('leorickey_home_banner_section', __('Banner','leorickey'),null,$this->plugin_name.'-home');
+        add_settings_field('home_banner_bg_image',__('Background Image','leorickey'),array($this,'home_banner_bg_image_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('home_banner_overlay',$this->label_with_tip(__('Overlay','leorickey'), __('Darken the background image slightly so the title text stays readable.', 'leorickey')),array($this,'home_banner_overlay_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('home_banner_title',__('Title','leorickey'),array($this,'home_banner_title_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('home_banner_description',__('Description','leorickey'),array($this,'home_banner_description_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('home_banner_text_color',__('Text Color','leorickey'),array($this,'home_banner_text_color_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('home_banner_bg_color',__('Background Color','leorickey'),array($this,'home_banner_bg_color_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+
+        add_settings_section('leorickey_home_cards_section', __('Home Cards','leorickey'),null,$this->plugin_name.'-home');
+        add_settings_field('home_card_chat',__('Chat with AI Card','leorickey'),array($this,'home_card_chat_callback'),$this->plugin_name.'-home','leorickey_home_cards_section');
+        add_settings_field('home_card_help_center',__('Help Center Card','leorickey'),array($this,'home_card_help_center_callback'),$this->plugin_name.'-home','leorickey_home_cards_section');
+        add_settings_field('home_card_live_chat',__('Live Chat Card','leorickey'),array($this,'home_card_live_chat_callback'),$this->plugin_name.'-home','leorickey_home_cards_section');
+
+        // ===== Knowledge Base page =====
+        add_settings_section('leorickey_kb_section', __('Help Center','leorickey'),null,$this->plugin_name.'-kb');
+        add_settings_field('kb_help_center_enabled',$this->label_with_tip(__('Enable Help Center','leorickey'), __('Turns on the Help Center article browser inside the chat widget.', 'leorickey')),array($this,'kb_help_center_enabled_callback'),$this->plugin_name.'-kb','leorickey_kb_section');
+
+        // ===== Integrations page: Contact & Social =====
+        add_settings_section('leorickey_contact_section',__('Contact & Social Media','leorickey'),null,$this->plugin_name.'-contact');
+        add_settings_field('phone_number',__( 'Phone Number','leorickey' ),array($this,'phone_number_callback'),$this->plugin_name.'-contact','leorickey_contact_section');
+        add_settings_field('email_address',__('Email Address','leorickey'),array($this,'email_address_callback'),$this->plugin_name.'-contact', 'leorickey_contact_section');
+        add_settings_field('whatsapp_number',__('WhatsApp Number','leorickey'),array($this,'whatsapp_number_callback'),$this->plugin_name.'-contact','leorickey_contact_section' );
+        add_settings_field('social_links',__('Social Media Links','leorickey'),array($this,'social_links_callback'),$this->plugin_name.'-contact','leorickey_contact_section');
+
+        // ===== Integrations page: Human Chat =====
+        add_settings_section('leorickey_humanchat_section', __('Human Chat','leorickey'),null,$this->plugin_name.'-contact');
+        add_settings_field('human_chat_provider',$this->label_with_tip(__('Primary Provider','leorickey'), __('Only one human-chat provider is active at a time.', 'leorickey')),array($this,'human_chat_provider_callback'),$this->plugin_name.'-contact','leorickey_humanchat_section');
+        add_settings_field('human_chat_custom_url',__('Custom URL','leorickey'),array($this,'human_chat_custom_url_callback'),$this->plugin_name.'-contact','leorickey_humanchat_section');
+
+        // ===== Integrations page: Automation / Business Hours =====
+        add_settings_section('leorickey_automation_section',__('Business Hours','leorickey'),null,$this->plugin_name.'-contact');
+        add_settings_field('business_hours_enabled',$this->label_with_tip(__('Enable Business Hours','leorickey'), __('When on, visitors chatting outside these hours see your Offline Message and the "Talk to a human" option is hidden until you\'re back.', 'leorickey')),array($this,'business_hours_enabled_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
+        add_settings_field('business_hours_range',__('Working Hours','leorickey'),array($this,'business_hours_range_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
+        add_settings_field('business_hours_days',__('Working Days','leorickey'),array($this,'business_hours_days_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
+        add_settings_field('offline_message',$this->label_with_tip(__('Offline Message','leorickey'), __('Shown to visitors when they open the chat outside business hours.', 'leorickey')),array($this,'offline_message_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
+        add_settings_field('human_handoff_email',$this->label_with_tip(__('Human Handoff Email','leorickey'), __('Where "Talk to a human" requests get sent. Leave blank to use your site\'s admin email.', 'leorickey')),array($this,'human_handoff_email_callback'),$this->plugin_name.'-contact','leorickey_automation_section');
+
+        // ===== Forms page =====
+        add_settings_section('leorickey_forms_section',__('Form Integration','leorickey'),array($this,'forms_section_callback'),$this->plugin_name.'-forms');
+        add_settings_field('form_destination_email',__('Form Destination Email','leorickey'),array($this,'form_destination_email_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
+        add_settings_field('forms_list',__('Available Forms','leorickey'),array($this,'forms_list_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
+        add_settings_field('form_submission_history',__('Submission History','leorickey'),array($this,'form_submission_history_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
+
+        // ===== Error Logs page =====
+        add_settings_section('leorickey_errorlogs_section', '',null,$this->plugin_name.'-errorlogs');
+        add_settings_field('error_log_retention_days',$this->label_with_tip(__('Retention Period','leorickey'), __('How many days to keep error log entries before automatic cleanup.', 'leorickey')),array($this,'error_log_retention_callback'),$this->plugin_name.'-errorlogs','leorickey_errorlogs_section');
     }
     public function api_key_callback() {
         $options=get_option('leorickey_options');
@@ -705,6 +1223,47 @@ class Leorickey_Admin_Settings {
         $model = isset($options['ai_model']) && !empty($options['ai_model']) ? $options['ai_model'] : 'gpt-4o-mini';
         printf('<input type="text" id="ai_model" name="leorickey_options[ai_model]" value="%s" class="regular-text" />',esc_attr($model));
         echo '<p class="description">'.esc_html__('OpenAI model name (default: gpt-4o-mini). If OpenAI ever retires this model, change it here — no code edit needed.','leorickey').'</p>';
+    }
+    public function api_temperature_callback() {
+        $options=get_option('leorickey_options');
+        $value = isset($options['api_temperature']) && $options['api_temperature'] !== '' ? (float)$options['api_temperature'] : 0.7;
+        printf('<input type="number" step="0.1" min="0" max="2" name="leorickey_options[api_temperature]" value="%s" class="small-text" />', esc_attr($value));
+    }
+    public function api_max_tokens_callback() {
+        $options=get_option('leorickey_options');
+        $value = isset($options['api_max_tokens']) && $options['api_max_tokens'] !== '' ? (int)$options['api_max_tokens'] : 1500;
+        printf('<input type="number" step="1" min="1" name="leorickey_options[api_max_tokens]" value="%s" class="small-text" />', esc_attr($value));
+    }
+    public function conversation_memory_enabled_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = !isset($options['conversation_memory_enabled']) || $options['conversation_memory_enabled'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[conversation_memory_enabled]" value="yes" %s />', $enabled);
+    }
+    public function streaming_enabled_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = isset($options['streaming_enabled']) && $options['streaming_enabled'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[streaming_enabled]" value="yes" %s />', $enabled);
+    }
+    public function typing_animation_enabled_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = !isset($options['typing_animation_enabled']) || $options['typing_animation_enabled'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[typing_animation_enabled]" value="yes" %s />', $enabled);
+    }
+    public function api_timeout_callback() {
+        $options=get_option('leorickey_options');
+        $value = isset($options['api_timeout']) && $options['api_timeout'] !== '' ? (int)$options['api_timeout'] : 30;
+        printf('<input type="number" min="1" name="leorickey_options[api_timeout]" value="%s" class="small-text" /> seconds', esc_attr($value));
+    }
+    public function api_retry_count_callback() {
+        $options=get_option('leorickey_options');
+        $value = isset($options['api_retry_count']) && $options['api_retry_count'] !== '' ? (int)$options['api_retry_count'] : 1;
+        printf('<input type="number" min="0" max="5" name="leorickey_options[api_retry_count]" value="%s" class="small-text" />', esc_attr($value));
+    }
+    public function debug_mode_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = isset($options['debug_mode']) && $options['debug_mode'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[debug_mode]" value="yes" %s />', $enabled);
+        echo '<p class="description">'.esc_html__('Only visible to administrators - never shown to visitors.', 'leorickey').'</p>';
     }
     public function rate_limit_callback() {
         $options=get_option('leorickey_options');
@@ -761,6 +1320,11 @@ class Leorickey_Admin_Settings {
         printf('<option value="very_rounded"%s>%s</option>', selected($style,'very_rounded',false), esc_html__('Very rounded','leorickey'));
         echo '</select>';
     }
+    public function widget_shadow_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = !isset($options['widget_shadow']) || $options['widget_shadow'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[widget_shadow]" value="yes" %s />', $enabled);
+    }
     public function theme_mode_callback() {
         $options = get_option('leorickey_options');
         $mode = isset($options['theme_mode']) && !empty($options['theme_mode']) ? $options['theme_mode'] : 'light';
@@ -806,6 +1370,20 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="text" id="whatsapp_number" name="leorickey_options[whatsapp_number]" value="%s" class="regular-text" />',isset($options['whatsapp_number']) ? esc_attr($options['whatsapp_number']) : '');
     }
+    public function human_chat_provider_callback() {
+        $options=get_option('leorickey_options');
+        $provider = isset($options['human_chat_provider']) && !empty($options['human_chat_provider']) ? $options['human_chat_provider'] : 'whatsapp';
+        echo '<select name="leorickey_options[human_chat_provider]">';
+        foreach (['whatsapp' => 'WhatsApp', 'messenger' => 'Messenger', 'tawkto' => 'Tawk.to', 'custom' => __('Custom URL', 'leorickey')] as $val => $label) {
+            printf('<option value="%s"%s>%s</option>', esc_attr($val), selected($provider, $val, false), esc_html($label));
+        }
+        echo '</select>';
+    }
+    public function human_chat_custom_url_callback() {
+        $options=get_option('leorickey_options');
+        printf('<input type="url" name="leorickey_options[human_chat_custom_url]" value="%s" class="regular-text" placeholder="https://..." />',isset($options['human_chat_custom_url']) ? esc_attr($options['human_chat_custom_url']) : '');
+        echo '<p class="description">'.esc_html__('Only used when Primary Provider above is set to "Custom URL".', 'leorickey').'</p>';
+    }
     public function social_links_callback(){
         $options=get_option('leorickey_options');
 		$arr_name='social_links';
@@ -828,7 +1406,7 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="url" id="agent_image" name="leorickey_options[agent_image]" value="%s" class="regular-text" />',isset($options['agent_image']) ? esc_attr($options['agent_image']) : '');
     }
-    
+
     public function chatbox_chatbot_picture_callback() {
         $options = get_option('leorickey_options');
         $use_demo_icon = isset($options['use_demo_chatbot_icon']) && $options['use_demo_chatbot_icon'] === 'yes';
@@ -891,7 +1469,7 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="text" id="jobs_welcome_message" name="leorickey_options[jobs_welcome_message]" value="%s" class="regular-text" />',isset($options['jobs_welcome_message']) ? esc_attr($options['jobs_welcome_message']) : '');
     }
-    
+
     public function cv_welcome_message_callback(){
          $options=get_option('leorickey_options');
         printf('<input type="text" id="cv_welcome_message" name="leorickey_options[cv_welcome_message]" value="%s" class="regular-text" />',isset($options['cv_welcome_message']) ? esc_attr($options['cv_welcome_message']) : '');
@@ -900,7 +1478,7 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="text" id="interview_welcome_message" name="leorickey_options[interview_welcome_message]" value="%s" class="regular-text" />',isset($options['interview_welcome_message']) ? esc_attr( $options['interview_welcome_message']) : '');
     }
-    
+
     public function chatbox_extra_fields_callback() {
         $options=get_option('leorickey_options');
         $arr_name='extra_fields';
@@ -972,63 +1550,170 @@ class Leorickey_Admin_Settings {
         $value = isset($options['human_handoff_email']) ? $options['human_handoff_email'] : '';
         printf('<input type="email" name="leorickey_options[human_handoff_email]" value="%s" class="regular-text" placeholder="%s" />', esc_attr($value), esc_attr(get_option('admin_email')));
     }
+
+    // ===== Home Screen callbacks =====
+    public function home_banner_bg_image_callback() {
+        $options=get_option('leorickey_options');
+        printf('<input type="url" name="leorickey_options[home_banner_bg_image]" value="%s" class="regular-text" placeholder="https://..." />', isset($options['home_banner_bg_image']) ? esc_attr($options['home_banner_bg_image']) : '');
+    }
+    public function home_banner_overlay_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = !isset($options['home_banner_overlay']) || $options['home_banner_overlay'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[home_banner_overlay]" value="yes" %s />', $enabled);
+    }
+    public function home_banner_title_callback() {
+        $options=get_option('leorickey_options');
+        printf('<input type="text" name="leorickey_options[home_banner_title]" value="%s" class="regular-text" placeholder="%s" />', isset($options['home_banner_title']) ? esc_attr($options['home_banner_title']) : '', esc_attr__('How can we help you today?', 'leorickey'));
+    }
+    public function home_banner_description_callback() {
+        $options=get_option('leorickey_options');
+        printf('<input type="text" name="leorickey_options[home_banner_description]" value="%s" class="regular-text" />', isset($options['home_banner_description']) ? esc_attr($options['home_banner_description']) : '');
+    }
+    public function home_banner_text_color_callback() {
+        $options=get_option('leorickey_options');
+        $color = isset($options['home_banner_text_color']) && !empty($options['home_banner_text_color']) ? $options['home_banner_text_color'] : '#ffffff';
+        printf('<input type="text" name="leorickey_options[home_banner_text_color]" value="%s" class="leorickey-color-picker" data-default-color="#ffffff" />', esc_attr($color));
+    }
+    public function home_banner_bg_color_callback() {
+        $options=get_option('leorickey_options');
+        $color = isset($options['home_banner_bg_color']) && !empty($options['home_banner_bg_color']) ? $options['home_banner_bg_color'] : '#4f46e5';
+        printf('<input type="text" name="leorickey_options[home_banner_bg_color]" value="%s" class="leorickey-color-picker" data-default-color="#4f46e5" />', esc_attr($color));
+    }
+    /**
+     * One generic renderer shared by all three Home Screen cards -
+     * matches the existing chatbox_chat_apper() pattern of one helper
+     * feeding several near-identical fields, so the markup/behavior for
+     * "enable + title + description + icon" only exists in one place.
+     */
+    private function home_card_field($key, $default_title) {
+        $options=get_option('leorickey_options');
+        $card = isset($options[$key]) && is_array($options[$key]) ? $options[$key] : array();
+        $enable = isset($card['enable']) && $card['enable'] === 'yes' ? 'checked="checked"' : (isset($card['enable']) ? '' : 'checked="checked"');
+        $title = isset($card['title']) ? esc_attr($card['title']) : '';
+        $description = isset($card['description']) ? esc_attr($card['description']) : '';
+        $icon = isset($card['icon']) ? esc_attr($card['icon']) : '';
+        printf('<div class="leorickey-ai-back-cols" style="flex-wrap:wrap;">');
+        printf('<div class="has-col col-2"><input type="checkbox" class="leorickey-toggle" name="leorickey_options[%1$s][enable]" value="yes" %2$s /><label>%3$s</label></div>', esc_attr($key), $enable, esc_html__('Enable?', 'leorickey'));
+        printf('<div class="has-col col-1"><input type="text" name="leorickey_options[%1$s][title]" value="%2$s" placeholder="%3$s" class="regular-text" /></div>', esc_attr($key), $title, esc_attr($default_title));
+        echo '</div>';
+        printf('<input type="text" name="leorickey_options[%1$s][description]" value="%2$s" placeholder="%3$s" class="regular-text" style="margin-top:8px;" />', esc_attr($key), $description, esc_attr__('Short description...', 'leorickey'));
+        printf('<input type="text" name="leorickey_options[%1$s][icon]" value="%2$s" placeholder="%3$s" class="regular-text" style="margin-top:8px;" />', esc_attr($key), $icon, esc_attr__('Dashicon class, e.g. dashicons-format-chat', 'leorickey'));
+    }
+    public function home_card_chat_callback() { $this->home_card_field('home_card_chat', __('Chat with AI', 'leorickey')); }
+    public function home_card_help_center_callback() { $this->home_card_field('home_card_help_center', __('Help Center', 'leorickey')); }
+    public function home_card_live_chat_callback() { $this->home_card_field('home_card_live_chat', __('Live Chat', 'leorickey')); }
+
+    // ===== Knowledge Base callback =====
+    public function kb_help_center_enabled_callback() {
+        $options=get_option('leorickey_options');
+        $enabled = isset($options['kb_help_center_enabled']) && $options['kb_help_center_enabled'] === 'yes' ? 'checked="checked"' : '';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[kb_help_center_enabled]" value="yes" %s />', $enabled);
+        echo '<p class="description">'.esc_html__('Article management is not yet available in this version - this only reserves the setting for when it is.', 'leorickey').'</p>';
+    }
+
+    // ===== Error Logs callback =====
+    public function error_log_retention_callback() {
+        $options=get_option('leorickey_options');
+        $days = isset($options['error_log_retention_days']) && $options['error_log_retention_days'] !== '' ? (int)$options['error_log_retention_days'] : 30;
+        printf('<input type="number" min="0" name="leorickey_options[error_log_retention_days]" value="%s" class="small-text" /> days', esc_attr($days));
+    }
+
     public function sanitize($input){
-        $new_input=get_option('leorickey_options');
-        if(!is_array($new_input)){$new_input=array();}
-        $new_input['api_key']=isset($input['api_key']) ? sanitize_text_field($input['api_key']) : '';
-        $new_input['ai_model']=isset($input['ai_model']) && !empty(trim($input['ai_model'])) ? sanitize_text_field($input['ai_model']) : 'gpt-4o-mini';
-        $new_input['rate_limit_max']=isset($input['rate_limit_max']) && $input['rate_limit_max'] !== '' ? max(0,(int)$input['rate_limit_max']) : 20;
-        $new_input['rate_limit_window']=isset($input['rate_limit_window']) && $input['rate_limit_window'] !== '' ? max(1,(int)$input['rate_limit_window']) : 60;
-        $new_input['history_retention_days']=isset($input['history_retention_days']) && $input['history_retention_days'] !== '' ? max(0,(int)$input['history_retention_days']) : 180;
-        $new_input['online_status_text']=isset($input['online_status_text']) && !empty(trim($input['online_status_text'])) ? sanitize_text_field($input['online_status_text']) : 'Online';
-        $new_input['primary_color']=isset($input['primary_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['primary_color']) ? sanitize_text_field($input['primary_color']) : '#2563eb';
-        $new_input['widget_position']=isset($input['widget_position']) && $input['widget_position']==='left' ? 'left' : 'right';
-        $new_input['user_bubble_text_color']=isset($input['user_bubble_text_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['user_bubble_text_color']) ? sanitize_text_field($input['user_bubble_text_color']) : '#ffffff';
-        $new_input['header_bg_color']=isset($input['header_bg_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['header_bg_color']) ? sanitize_text_field($input['header_bg_color']) : '#ffffff';
-        $new_input['bot_bubble_bg_color']=isset($input['bot_bubble_bg_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['bot_bubble_bg_color']) ? sanitize_text_field($input['bot_bubble_bg_color']) : '#ffffff';
-        $new_input['widget_corner_radius']=isset($input['widget_corner_radius']) && in_array($input['widget_corner_radius'],['sharp','rounded','very_rounded'],true) ? $input['widget_corner_radius'] : 'rounded';
-        $new_input['suggested_questions']=isset($input['suggested_questions']) ? sanitize_textarea_field($input['suggested_questions']) : '';
-        $new_input['business_hours_enabled']=isset($input['business_hours_enabled']) && $input['business_hours_enabled']==='yes' ? 'yes' : 'no';
-        $new_input['business_hours_start']=isset($input['business_hours_start']) && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_start']) ? $input['business_hours_start'] : '09:00';
-        $new_input['business_hours_end']=isset($input['business_hours_end']) && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_end']) ? $input['business_hours_end'] : '17:00';
-        $new_input['business_hours_days']=isset($input['business_hours_days']) && is_array($input['business_hours_days']) ? array_map('sanitize_text_field', $input['business_hours_days']) : ['1','2','3','4','5'];
-        $new_input['offline_message']=isset($input['offline_message']) ? sanitize_textarea_field($input['offline_message']) : '';
-        $new_input['human_handoff_email']=isset($input['human_handoff_email']) && is_email($input['human_handoff_email']) ? sanitize_email($input['human_handoff_email']) : '';
-        $new_input['theme_mode']=isset($input['theme_mode']) && in_array($input['theme_mode'],['light','dark','auto'],true) ? $input['theme_mode'] : 'light';
-        $new_input['phone_number']=isset($input['phone_number']) ? sanitize_text_field($input['phone_number']) : '';
-        $new_input['email_address']=isset($input['email_address']) ? sanitize_email($input['email_address']) : '';
-        $new_input['whatsapp_number']=isset($input['whatsapp_number']) ? sanitize_text_field($input['whatsapp_number']) : '';
-        $new_input['social_links']=$this->process_social_links($input);
-        $new_input['agent_image']=isset($input['agent_image']) ? esc_url_raw($input['agent_image']) : '';
-        $new_input['chatbot_image']=isset($input['chatbot_image']) ? esc_url_raw($input['chatbot_image']) : '';
-        $new_input['use_demo_chatbot_icon']=isset($input['use_demo_chatbot_icon']) ? sanitize_text_field($input['use_demo_chatbot_icon']) : '';
-        $new_input['chatbox_main_header_title']=isset($input['chatbox_main_header_title']) ? sanitize_text_field($input['chatbox_main_header_title']) : '';
-        $new_input['welcome_message']=isset($input['welcome_message']) ? sanitize_textarea_field($input['welcome_message']) : '';
-        $new_input['welcome_message_below']=isset($input['welcome_message_below']) ? sanitize_text_field($input['welcome_message_below']) : '';
-        $new_input['chat_with_ai']=$this->process_chatbox_apper_field($input,'chat_with_ai');
-        $new_input['find_jobs']=$this->process_chatbox_apper_field($input,'find_jobs');
-        $new_input['cv_analysis']=$this->process_chatbox_apper_field($input,'cv_analysis');
-        $new_input['interview_with_ai']=$this->process_chatbox_apper_field($input,'interview_with_ai');
-        $new_input['chat_welcome_message']=isset($input['chat_welcome_message']) ? sanitize_text_field($input['chat_welcome_message']) : '';
-        $new_input['jobs_welcome_message']=isset($input['jobs_welcome_message']) ? sanitize_text_field($input['jobs_welcome_message']) : '';
-        $new_input['cv_welcome_message']=isset($input['cv_welcome_message']) ? sanitize_text_field($input['cv_welcome_message']) : '';
-        $new_input['interview_welcome_message']=isset($input['interview_welcome_message']) ? sanitize_text_field($input['interview_welcome_message']) : '';
-        $new_input['extra_fields']=$this->process_chatbox_extra_fields($input);
-        $new_input['chat_expire']=isset($input['chat_expire']) ? absint($input['chat_expire']) : '';
-        
-        // Add form destination email with validation
-        if (isset($input['form_destination_email']) && !empty($input['form_destination_email'])) {
+        $existing=get_option('leorickey_options');
+        if(!is_array($existing)){$existing=array();}
+        $new_input=$existing;
+        if(!is_array($input)){$input=array();}
+
+        // Every field below only overwrites its stored value when that
+        // field is actually present in $input - required now that each
+        // admin page posts its own separate form (previously all fields
+        // from every tab were posted together in one giant form, so this
+        // distinction never mattered). Without this guard, saving one
+        // page (e.g. Chat Widget) would silently wipe out every other
+        // page's settings (e.g. the API key) because they'd be absent
+        // from that particular POST.
+        $has = function($key) use ($input) { return array_key_exists($key, $input); };
+
+        $new_input['api_key']=$has('api_key') ? sanitize_text_field($input['api_key']) : ($existing['api_key'] ?? '');
+        $new_input['ai_model']=$has('ai_model') && !empty(trim($input['ai_model'])) ? sanitize_text_field($input['ai_model']) : ($existing['ai_model'] ?? 'gpt-4o-mini');
+        $new_input['api_temperature']=$has('api_temperature') && $input['api_temperature'] !== '' ? max(0,min(2,(float)$input['api_temperature'])) : ($existing['api_temperature'] ?? 0.7);
+        $new_input['api_max_tokens']=$has('api_max_tokens') && $input['api_max_tokens'] !== '' ? max(1,(int)$input['api_max_tokens']) : ($existing['api_max_tokens'] ?? 1500);
+        $new_input['conversation_memory_enabled']=$has('conversation_memory_enabled') ? 'yes' : ($has('history_retention_days') || $has('api_temperature') ? 'no' : ($existing['conversation_memory_enabled'] ?? 'yes'));
+        $new_input['streaming_enabled']=$has('streaming_enabled') ? 'yes' : ($has('api_temperature') ? 'no' : ($existing['streaming_enabled'] ?? 'no'));
+        $new_input['typing_animation_enabled']=$has('typing_animation_enabled') ? 'yes' : ($has('api_temperature') ? 'no' : ($existing['typing_animation_enabled'] ?? 'yes'));
+        $new_input['api_timeout']=$has('api_timeout') && $input['api_timeout'] !== '' ? max(1,(int)$input['api_timeout']) : ($existing['api_timeout'] ?? 30);
+        $new_input['api_retry_count']=$has('api_retry_count') && $input['api_retry_count'] !== '' ? max(0,(int)$input['api_retry_count']) : ($existing['api_retry_count'] ?? 1);
+        $new_input['debug_mode']=$has('debug_mode') ? 'yes' : ($has('rate_limit_max') ? 'no' : ($existing['debug_mode'] ?? 'no'));
+        $new_input['rate_limit_max']=$has('rate_limit_max') && $input['rate_limit_max'] !== '' ? max(0,(int)$input['rate_limit_max']) : ($existing['rate_limit_max'] ?? 20);
+        $new_input['rate_limit_window']=$has('rate_limit_window') && $input['rate_limit_window'] !== '' ? max(1,(int)$input['rate_limit_window']) : ($existing['rate_limit_window'] ?? 60);
+        $new_input['history_retention_days']=$has('history_retention_days') && $input['history_retention_days'] !== '' ? max(0,(int)$input['history_retention_days']) : ($existing['history_retention_days'] ?? 180);
+        $new_input['online_status_text']=$has('online_status_text') && !empty(trim($input['online_status_text'])) ? sanitize_text_field($input['online_status_text']) : ($existing['online_status_text'] ?? 'Online');
+        $new_input['primary_color']=$has('primary_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['primary_color']) ? sanitize_text_field($input['primary_color']) : ($existing['primary_color'] ?? '#2563eb');
+        $new_input['widget_position']=$has('widget_position') ? ($input['widget_position']==='left' ? 'left' : 'right') : ($existing['widget_position'] ?? 'right');
+        $new_input['user_bubble_text_color']=$has('user_bubble_text_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['user_bubble_text_color']) ? sanitize_text_field($input['user_bubble_text_color']) : ($existing['user_bubble_text_color'] ?? '#ffffff');
+        $new_input['header_bg_color']=$has('header_bg_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['header_bg_color']) ? sanitize_text_field($input['header_bg_color']) : ($existing['header_bg_color'] ?? '#ffffff');
+        $new_input['bot_bubble_bg_color']=$has('bot_bubble_bg_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['bot_bubble_bg_color']) ? sanitize_text_field($input['bot_bubble_bg_color']) : ($existing['bot_bubble_bg_color'] ?? '#ffffff');
+        $new_input['widget_corner_radius']=$has('widget_corner_radius') && in_array($input['widget_corner_radius'],['sharp','rounded','very_rounded'],true) ? $input['widget_corner_radius'] : ($existing['widget_corner_radius'] ?? 'rounded');
+        $new_input['widget_shadow']=$has('widget_shadow') ? 'yes' : ($has('widget_corner_radius') ? 'no' : ($existing['widget_shadow'] ?? 'yes'));
+        $new_input['suggested_questions']=$has('suggested_questions') ? sanitize_textarea_field($input['suggested_questions']) : ($existing['suggested_questions'] ?? '');
+        $new_input['business_hours_enabled']=$has('business_hours_enabled') ? ($input['business_hours_enabled']==='yes' ? 'yes' : 'no') : ($has('offline_message') ? 'no' : ($existing['business_hours_enabled'] ?? 'no'));
+        $new_input['business_hours_start']=$has('business_hours_start') && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_start']) ? $input['business_hours_start'] : ($existing['business_hours_start'] ?? '09:00');
+        $new_input['business_hours_end']=$has('business_hours_end') && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_end']) ? $input['business_hours_end'] : ($existing['business_hours_end'] ?? '17:00');
+        $new_input['business_hours_days']=$has('business_hours_days') && is_array($input['business_hours_days']) ? array_map('sanitize_text_field', $input['business_hours_days']) : ($has('offline_message') ? [] : ($existing['business_hours_days'] ?? ['1','2','3','4','5']));
+        $new_input['offline_message']=$has('offline_message') ? sanitize_textarea_field($input['offline_message']) : ($existing['offline_message'] ?? '');
+        $new_input['human_handoff_email']=$has('human_handoff_email') ? (is_email($input['human_handoff_email']) ? sanitize_email($input['human_handoff_email']) : '') : ($existing['human_handoff_email'] ?? '');
+        $new_input['human_chat_provider']=$has('human_chat_provider') && in_array($input['human_chat_provider'],['whatsapp','messenger','tawkto','custom'],true) ? $input['human_chat_provider'] : ($existing['human_chat_provider'] ?? 'whatsapp');
+        $new_input['human_chat_custom_url']=$has('human_chat_custom_url') ? esc_url_raw($input['human_chat_custom_url']) : ($existing['human_chat_custom_url'] ?? '');
+        $new_input['theme_mode']=$has('theme_mode') && in_array($input['theme_mode'],['light','dark','auto'],true) ? $input['theme_mode'] : ($existing['theme_mode'] ?? 'light');
+        $new_input['phone_number']=$has('phone_number') ? sanitize_text_field($input['phone_number']) : ($existing['phone_number'] ?? '');
+        $new_input['email_address']=$has('email_address') ? sanitize_email($input['email_address']) : ($existing['email_address'] ?? '');
+        $new_input['whatsapp_number']=$has('whatsapp_number') ? sanitize_text_field($input['whatsapp_number']) : ($existing['whatsapp_number'] ?? '');
+        $new_input['social_links']=$has('social_links') ? $this->process_social_links($input) : ($existing['social_links'] ?? []);
+        $new_input['agent_image']=$has('agent_image') ? esc_url_raw($input['agent_image']) : ($existing['agent_image'] ?? '');
+        $new_input['chatbot_image']=$has('chatbot_image') ? esc_url_raw($input['chatbot_image']) : ($existing['chatbot_image'] ?? '');
+        $new_input['use_demo_chatbot_icon']=$has('use_demo_chatbot_icon') ? sanitize_text_field($input['use_demo_chatbot_icon']) : ($has('chatbox_main_header_title') ? '' : ($existing['use_demo_chatbot_icon'] ?? ''));
+        $new_input['chatbox_main_header_title']=$has('chatbox_main_header_title') ? sanitize_text_field($input['chatbox_main_header_title']) : ($existing['chatbox_main_header_title'] ?? '');
+        $new_input['welcome_message']=$has('welcome_message') ? sanitize_textarea_field($input['welcome_message']) : ($existing['welcome_message'] ?? '');
+        $new_input['welcome_message_below']=$has('welcome_message_below') ? sanitize_text_field($input['welcome_message_below']) : ($existing['welcome_message_below'] ?? '');
+        $new_input['chat_with_ai']=$has('chat_with_ai') ? $this->process_chatbox_apper_field($input,'chat_with_ai') : ($existing['chat_with_ai'] ?? []);
+        $new_input['find_jobs']=$has('find_jobs') ? $this->process_chatbox_apper_field($input,'find_jobs') : ($existing['find_jobs'] ?? []);
+        $new_input['cv_analysis']=$has('cv_analysis') ? $this->process_chatbox_apper_field($input,'cv_analysis') : ($existing['cv_analysis'] ?? []);
+        $new_input['interview_with_ai']=$has('interview_with_ai') ? $this->process_chatbox_apper_field($input,'interview_with_ai') : ($existing['interview_with_ai'] ?? []);
+        $new_input['chat_welcome_message']=$has('chat_welcome_message') ? sanitize_text_field($input['chat_welcome_message']) : ($existing['chat_welcome_message'] ?? '');
+        $new_input['jobs_welcome_message']=$has('jobs_welcome_message') ? sanitize_text_field($input['jobs_welcome_message']) : ($existing['jobs_welcome_message'] ?? '');
+        $new_input['cv_welcome_message']=$has('cv_welcome_message') ? sanitize_text_field($input['cv_welcome_message']) : ($existing['cv_welcome_message'] ?? '');
+        $new_input['interview_welcome_message']=$has('interview_welcome_message') ? sanitize_text_field($input['interview_welcome_message']) : ($existing['interview_welcome_message'] ?? '');
+        $new_input['extra_fields']=$has('extra_fields') ? $this->process_chatbox_extra_fields($input) : ($existing['extra_fields'] ?? []);
+        $new_input['chat_expire']=$has('chat_expire') ? absint($input['chat_expire']) : ($existing['chat_expire'] ?? '');
+
+        $new_input['home_banner_bg_image']=$has('home_banner_bg_image') ? esc_url_raw($input['home_banner_bg_image']) : ($existing['home_banner_bg_image'] ?? '');
+        $new_input['home_banner_overlay']=$has('home_banner_overlay') ? 'yes' : ($has('home_banner_title') ? 'no' : ($existing['home_banner_overlay'] ?? 'yes'));
+        $new_input['home_banner_title']=$has('home_banner_title') ? sanitize_text_field($input['home_banner_title']) : ($existing['home_banner_title'] ?? '');
+        $new_input['home_banner_description']=$has('home_banner_description') ? sanitize_text_field($input['home_banner_description']) : ($existing['home_banner_description'] ?? '');
+        $new_input['home_banner_text_color']=$has('home_banner_text_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['home_banner_text_color']) ? sanitize_text_field($input['home_banner_text_color']) : ($existing['home_banner_text_color'] ?? '#ffffff');
+        $new_input['home_banner_bg_color']=$has('home_banner_bg_color') && preg_match('/^#[0-9a-fA-F]{6}$/',$input['home_banner_bg_color']) ? sanitize_text_field($input['home_banner_bg_color']) : ($existing['home_banner_bg_color'] ?? '#4f46e5');
+        $new_input['home_card_chat']=$has('home_card_chat') ? $this->process_home_card($input,'home_card_chat') : ($existing['home_card_chat'] ?? []);
+        $new_input['home_card_help_center']=$has('home_card_help_center') ? $this->process_home_card($input,'home_card_help_center') : ($existing['home_card_help_center'] ?? []);
+        $new_input['home_card_live_chat']=$has('home_card_live_chat') ? $this->process_home_card($input,'home_card_live_chat') : ($existing['home_card_live_chat'] ?? []);
+
+        $new_input['kb_help_center_enabled']=$has('kb_form_marker') ? ($has('kb_help_center_enabled') ? 'yes' : 'no') : ($existing['kb_help_center_enabled'] ?? 'no');
+        $new_input['error_log_retention_days']=$has('error_log_retention_days') && $input['error_log_retention_days'] !== '' ? max(0,(int)$input['error_log_retention_days']) : ($existing['error_log_retention_days'] ?? 30);
+
+        // Form destination email
+        if ($has('form_destination_email') && !empty($input['form_destination_email'])) {
             $email = sanitize_email($input['form_destination_email']);
             if (is_email($email)) {
                 $new_input['form_destination_email'] = $email;
             } else {
                 add_settings_error('leorickey_options', 'invalid_form_email', __('Invalid form destination email address. Please enter a valid email.', 'leorickey'), 'error');
-                $new_input['form_destination_email'] = '';
+                $new_input['form_destination_email'] = $existing['form_destination_email'] ?? '';
             }
-        } else {
+        } elseif ($has('form_destination_email')) {
             $new_input['form_destination_email'] = '';
+        } else {
+            $new_input['form_destination_email'] = $existing['form_destination_email'] ?? '';
         }
-        
+
         if(!get_settings_errors()){add_settings_error('leorickey_options','settings_updated',__( 'Settings saved successfully.','leorickey'),'updated');}
         return $new_input;
     }
@@ -1061,6 +1746,16 @@ class Leorickey_Admin_Settings {
         $sanitized_extra_fields[$key] = $sanitized_field;}}
         return $sanitized_extra_fields;
     }
+    private function process_home_card($input, $field_name) {
+        $processed = [];
+        if (isset($input[$field_name]) && is_array($input[$field_name])) {
+            $processed['enable'] = isset($input[$field_name]['enable']) ? sanitize_text_field($input[$field_name]['enable']) : 'no';
+            if (isset($input[$field_name]['title'])) { $processed['title'] = sanitize_text_field($input[$field_name]['title']); }
+            if (isset($input[$field_name]['description'])) { $processed['description'] = sanitize_text_field($input[$field_name]['description']); }
+            if (isset($input[$field_name]['icon'])) { $processed['icon'] = sanitize_text_field($input[$field_name]['icon']); }
+        }
+        return $processed;
+    }
 
     // Form Integration Callbacks
     public function forms_section_callback() {
@@ -1072,7 +1767,7 @@ class Leorickey_Admin_Settings {
         $email = isset($options['form_destination_email']) ? esc_attr($options['form_destination_email']) : '';
         printf('<input type="email" id="form_destination_email" name="leorickey_options[form_destination_email]" value="%s" class="regular-text" required />', $email);
         echo '<p class="description">' . __('All form submissions through the chatbot will be sent to this email address. Make sure this is a valid email address.', 'leorickey') . '</p>';
-        
+
         // Show current status
         if (!empty($email)) {
             echo '<p class="description" style="color: green;"><strong>✅ Email configured:</strong> ' . esc_html($email) . '</p>';
@@ -1084,18 +1779,18 @@ class Leorickey_Admin_Settings {
     public function forms_list_callback() {
         echo '<div id="forms-list-container">';
         echo '<p>' . __('Detected forms on your website:', 'leorickey') . '</p>';
-        
+
         // Get forms from scanner
         $form_scanner = new Leorickey_Form_Scanner();
         $forms = $form_scanner->get_available_forms();
-        
+
         if (empty($forms)) {
             echo '<p><em>' . __('No forms detected. Click "Scan Forms" to search for forms on your website.', 'leorickey') . '</em></p>';
         } else {
             echo '<table class="widefat fixed striped">';
             echo '<thead><tr><th>' . __('Form Title', 'leorickey') . '</th><th>' . __('Plugin', 'leorickey') . '</th><th>' . __('Fields', 'leorickey') . '</th><th>' . __('Status', 'leorickey') . '</th></tr></thead>';
             echo '<tbody>';
-            
+
             foreach ($forms as $form) {
                 $status_class = $form->status === 'active' ? 'active' : 'inactive';
                 echo '<tr class="form-row-' . $status_class . '">';
@@ -1105,14 +1800,14 @@ class Leorickey_Admin_Settings {
                 echo '<td><span class="status-' . $status_class . '">' . ucfirst($form->status) . '</span></td>';
                 echo '</tr>';
             }
-            
+
             echo '</tbody></table>';
         }
-        
+
         echo '<p><button type="button" id="scan-forms-btn" class="button button-secondary">' . __('Scan Forms', 'leorickey') . '</button></p>';
         echo '<div id="scan-forms-result"></div>';
         echo '</div>';
-        
+
         // Add JavaScript for form scanning
         ?>
         <script>
@@ -1120,10 +1815,10 @@ class Leorickey_Admin_Settings {
             $('#scan-forms-btn').on('click', function() {
                 var button = $(this);
                 var resultDiv = $('#scan-forms-result');
-                
+
                 button.prop('disabled', true).text('<?php _e('Scanning...', 'leorickey'); ?>');
                 resultDiv.empty();
-                
+
                 $.ajax({
                     url: ajaxurl,
                     type: 'POST',
@@ -1159,5 +1854,31 @@ class Leorickey_Admin_Settings {
         .status-inactive { color: #dc3232; font-weight: bold; }
         </style>
         <?php
+    }
+
+    /**
+     * Submission History - reuses the leorickey_form_submissions table
+     * that Leorickey_Form_Emailer already writes to on every form
+     * submission; this simply gives it a viewer, same pattern already
+     * used for Conversations (which reuses leorickey_chat_history).
+     */
+    public function form_submission_history_callback() {
+        global $wpdb;
+        $table = $wpdb->prefix . 'leorickey_form_submissions';
+        $rows = $wpdb->get_results("SELECT form_type, user_name, user_email, submission_date, status FROM $table ORDER BY submission_date DESC LIMIT 50");
+        if (empty($rows)) {
+            echo '<p class="description">' . esc_html__('No form submissions yet.', 'leorickey') . '</p>';
+            return;
+        }
+        echo '<table class="wp-list-table widefat fixed striped"><thead><tr><th>' . esc_html__('Form', 'leorickey') . '</th><th>' . esc_html__('Visitor', 'leorickey') . '</th><th>' . esc_html__('Submitted', 'leorickey') . '</th><th>' . esc_html__('Status', 'leorickey') . '</th></tr></thead><tbody>';
+        foreach ($rows as $r) {
+            echo '<tr>';
+            echo '<td>' . esc_html($r->form_type) . '</td>';
+            echo '<td>' . esc_html($r->user_name) . ' (' . esc_html($r->user_email) . ')</td>';
+            echo '<td>' . esc_html($r->submission_date) . '</td>';
+            echo '<td>' . esc_html(ucfirst($r->status)) . '</td>';
+            echo '</tr>';
+        }
+        echo '</tbody></table>';
     }
 }

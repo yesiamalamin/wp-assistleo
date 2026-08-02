@@ -28,6 +28,12 @@ class Leorickey_Main {
         add_action('admin_enqueue_scripts',array($plugin_admin,'enqueue_styles'));
         add_action('admin_enqueue_scripts',array($plugin_admin,'enqueue_scripts'));
         add_action('admin_menu',array($plugin_admin,'add_plugin_admin_menu'));
+        // Deliberately later priority than the default (10) used by
+        // Leorickey_User_List/Leorickey_SMTP_Settings below - so Error
+        // Logs/Tools always render after Users/SMTP in the admin menu,
+        // matching the required navigation order without those classes
+        // needing any changes.
+        add_action('admin_menu',array($plugin_admin,'add_plugin_admin_menu_late'), 20);
         add_action('admin_init',array($plugin_admin,'register_settings' ));
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-activation.php';
         add_action('admin_init', array('Leorickey_Activation', 'maybe_repair_tables'));
@@ -35,6 +41,9 @@ class Leorickey_Main {
         add_action('wp_ajax_leorickey_train_from_url',array($plugin_admin,'ajax_train_from_url'));
         add_action('wp_ajax_leorickey_delete_training',array($plugin_admin,'ajax_delete_training'));
         add_action('wp_ajax_leorickey_save_training_roles',array($plugin_admin,'ajax_save_training_roles'));
+        add_action('wp_ajax_leorickey_repair_database',array($plugin_admin,'ajax_repair_database'));
+        add_action('wp_ajax_leorickey_clear_cache',array($plugin_admin,'ajax_clear_cache'));
+        add_action('wp_ajax_leorickey_import_settings',array($plugin_admin,'ajax_import_settings'));
         
         // Initialize User List
         new Leorickey_User_List();
