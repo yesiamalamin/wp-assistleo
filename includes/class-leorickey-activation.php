@@ -23,6 +23,7 @@ class Leorickey_Activation {
         self::create_chat_history_table();
         self::create_feedback_table();
         self::create_training_table();
+        self::create_error_logs_table();
         self::add_training_capability();
 
         update_option('leorickey_schema_version', LEORICKEY_VERSION);
@@ -35,6 +36,7 @@ class Leorickey_Activation {
         self::create_chat_history_table();
         self::create_feedback_table();
         self::create_training_table();
+        self::create_error_logs_table();
         self::add_training_capability();
         self::schedule_retention_cleanup();
         update_option('leorickey_schema_version', LEORICKEY_VERSION);
@@ -58,6 +60,36 @@ class Leorickey_Activation {
             added_by bigint(20) NOT NULL DEFAULT 0,
             created_at datetime DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY  (id)
+        ) $charset_collate;";
+
+        require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
+        dbDelta($sql);
+    }
+
+    /**
+     * Plugin-specific error log (network failures, malformed API
+     * responses, DB write failures, unhandled exceptions) - lets an
+     * admin review/filter/search/clear/download these from the Error
+     * Logs page without needing server error-log access. Written to by
+     * Leorickey_Error_Logger::log(); rotated automatically by the same
+     * class via the retention cleanup cron below.
+     */
+    private static function create_error_logs_table() {
+        global $wpdb;
+        $table_name = $wpdb->prefix . 'leorickey_error_logs';
+        $charset_collate = $wpdb->get_charset_collate();
+
+        $sql = "CREATE TABLE IF NOT EXISTS $table_name (
+            id bigint(20) NOT NULL AUTO_INCREMENT,
+            created_at datetime DEFAULT CURRENT_TIMESTAMP,
+            severity varchar(20) NOT NULL DEFAULT 'error',
+            source_file varchar(255) NOT NULL DEFAULT '',
+            source_function varchar(255) NOT NULL DEFAULT '',
+            message text NOT NULL,
+            context longtext,
+            PRIMARY KEY  (id),
+            KEY severity (severity),
+            KEY created_at (created_at)
         ) $charset_collate;";
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');

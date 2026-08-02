@@ -16,6 +16,7 @@ class Leorickey_Admin_Settings {
             'toplevel_page_' . $this->plugin_name,
             $this->plugin_name . '_page_leorickey-user-list',
             $this->plugin_name . '_page_leorickey-smtp-settings',
+            $this->plugin_name . '_page_leorickey-error-logs',
         );
         return in_array($hook, $own_hooks, true);
     }
@@ -26,6 +27,7 @@ class Leorickey_Admin_Settings {
     }
     public function enqueue_scripts($hook = '') {
         if (!$this->is_own_admin_page($hook)) { return; }
+        wp_enqueue_media();
         wp_enqueue_script($this->plugin_name,LEORICKEY_PLUGIN_URL.'assets/js/admin-script.js',array( 'jquery','jquery-ui-sortable','wp-color-picker' ),$this->version,true);
         wp_localize_script($this->plugin_name,'leorickey_admin',array('ajax_url'=>admin_url('admin-ajax.php'),'nonce'=>wp_create_nonce('leorickey_admin_nonce')));
         wp_add_inline_script($this->plugin_name, "jQuery(function($){ $('.leorickey-color-picker').wpColorPicker(); });");
@@ -41,8 +43,8 @@ class Leorickey_Admin_Settings {
                 <nav class="leorickey-sidebar-nav">
                     <a href="#tab-dashboard" class="leorickey-side-tab active" data-tab="tab-dashboard"><span class="dashicons dashicons-dashboard"></span> <?php _e('Dashboard', 'leorickey'); ?></a>
                     <a href="#tab-1" class="leorickey-side-tab" data-tab="tab-1"><span class="dashicons dashicons-admin-generic"></span> <?php _e('AI Settings', 'leorickey'); ?></a>
-                    <a href="#tab-3" class="leorickey-side-tab" data-tab="tab-3"><span class="dashicons dashicons-format-chat"></span> <?php _e('Chat Widget', 'leorickey'); ?></a>
-                    <a href="#tab-5" class="leorickey-side-tab" data-tab="tab-5"><span class="dashicons dashicons-admin-appearance"></span> <?php _e('Appearance', 'leorickey'); ?></a>
+                    <a href="#tab-3" class="leorickey-side-tab" data-tab="tab-3"><span class="dashicons dashicons-format-chat"></span> <?php _e('Chat Widget & Appearance', 'leorickey'); ?></a>
+                    <a href="#tab-home" class="leorickey-side-tab" data-tab="tab-home"><span class="dashicons dashicons-admin-home"></span> <?php _e('Home Screen', 'leorickey'); ?></a>
                     <a href="#tab-conversations" class="leorickey-side-tab" data-tab="tab-conversations"><span class="dashicons dashicons-format-status"></span> <?php _e('Conversations', 'leorickey'); ?></a>
                     <a href="#tab-analytics" class="leorickey-side-tab" data-tab="tab-analytics"><span class="dashicons dashicons-chart-bar"></span> <?php _e('Analytics', 'leorickey'); ?></a>
                     <?php if (current_user_can('manage_leorickey_training')): ?>
@@ -64,8 +66,8 @@ class Leorickey_Admin_Settings {
                     <div id="tab-1" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-api' ); ?></div>
                     <div id="tab-2" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-contact' ); ?></div>
                     <div id="tab-3" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-chatbox' ); ?></div>
+                    <div id="tab-home" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-home' ); ?></div>
                     <div id="tab-4" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-forms' ); ?></div>
-                    <div id="tab-5" class="tab-content"><?php do_settings_sections( $this->plugin_name . '-style' ); ?></div>
                     <?php submit_button(__('Save Changes', 'leorickey'), 'primary', 'submit', true, ['class' => 'leorickey-sticky-save']); ?>
                     </form>
                     <div id="tab-tools" class="tab-content"><?php $this->render_tools_tab(); ?></div>
@@ -651,8 +653,7 @@ class Leorickey_Admin_Settings {
         add_settings_field('social_links',__('Social Media Links','leorickey'),array($this,'social_links_callback'),$this->plugin_name.'-contact','leorickey_contact_section');
         add_settings_section('leorickey_chatbox_section',__('Chatbox','leorickey'),null,$this->plugin_name.'-chatbox');
         add_settings_field('agent_image',__('Agent image','leorickey'),array($this,'chatbox_agent_picture_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
-        add_settings_field('chatbot_image',__('Chatbot image','leorickey'),array($this,'chatbox_chatbot_picture_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
-        add_settings_field('use_demo_chatbot_icon',$this->label_with_tip(__('Use Demo Chatbot Icon','leorickey'), __('Use the built-in placeholder icon instead of a custom image URL.', 'leorickey')),array($this,'use_demo_chatbot_icon_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
+        add_settings_field('chatbot_icon',$this->label_with_tip(__('Chatbot Icon','leorickey'), __('Pick a built-in icon, or upload your own image for the floating chat bubble.', 'leorickey')),array($this,'chatbot_icon_picker_callback'),$this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('chatbox_main_header_title',__('Chatbot Title','leorickey'),array($this,'chatbox_main_header_title_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('welcome_message',$this->label_with_tip(__('Welcome Message','leorickey'), __('The first thing the bot says when a visitor opens the chat.', 'leorickey')),array($this,'welcome_message_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
         add_settings_field('welcome_message_below',$this->label_with_tip(__('Chat Description','leorickey'), __('Short line shown above the quick-action buttons, e.g. "Choose what you need help with:".', 'leorickey')),array($this,'welcome_message_below_callback'), $this->plugin_name.'-chatbox','leorickey_chatbox_section');
@@ -683,16 +684,36 @@ class Leorickey_Admin_Settings {
         add_settings_field('form_destination_email',__('Form Destination Email','leorickey'),array($this,'form_destination_email_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
         add_settings_field('forms_list',__('Available Forms','leorickey'),array($this,'forms_list_callback'),$this->plugin_name.'-forms','leorickey_forms_section');
 
-        // Widget Style Section
-        add_settings_section('leorickey_style_section',__('Widget Appearance','leorickey'),null,$this->plugin_name.'-style');
-        add_settings_field('primary_color',$this->label_with_tip(__('Primary Color','leorickey'), __('Main accent color: launcher button, your chat bubble, and links.', 'leorickey')),array($this,'primary_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('widget_position',$this->label_with_tip(__('Widget Position','leorickey'), __('Which corner of the screen the chat widget appears in.', 'leorickey')),array($this,'widget_position_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('user_bubble_text_color',__('User Bubble Text Color','leorickey'),array($this,'user_bubble_text_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('header_bg_color',__('Header Background Color','leorickey'),array($this,'header_bg_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('bot_bubble_bg_color',__('Bot Bubble Background Color','leorickey'),array($this,'bot_bubble_bg_color_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('widget_corner_radius',$this->label_with_tip(__('Widget Corner Style','leorickey'), __('How rounded the chat window and message bubbles look.', 'leorickey')),array($this,'widget_corner_radius_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('theme_mode',$this->label_with_tip(__('Theme Mode','leorickey'), __('Light, Dark, or match the visitor\'s device setting automatically.', 'leorickey')),array($this,'theme_mode_callback'),$this->plugin_name.'-style','leorickey_style_section');
-        add_settings_field('live_preview',__('Live Preview','leorickey'),array($this,'live_preview_callback'),$this->plugin_name.'-style','leorickey_style_section');
+        // Widget Style Section - merged into the same "Chat Widget & Appearance" tab as leorickey_chatbox_section above (page changed from -style to -chatbox)
+        add_settings_section('leorickey_style_section',__('Widget Appearance','leorickey'),null,$this->plugin_name.'-chatbox');
+        add_settings_field('primary_color',$this->label_with_tip(__('Primary Color','leorickey'), __('Main accent color: launcher button, your chat bubble, and links.', 'leorickey')),array($this,'primary_color_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('widget_position',$this->label_with_tip(__('Widget Position','leorickey'), __('Which corner of the screen the chat widget appears in.', 'leorickey')),array($this,'widget_position_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('user_bubble_text_color',__('User Bubble Text Color','leorickey'),array($this,'user_bubble_text_color_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('header_bg_color',__('Header Background','leorickey'),array($this,'header_bg_color_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('bot_bubble_bg_color',__('Bot Bubble Background','leorickey'),array($this,'bot_bubble_bg_color_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('widget_corner_radius',$this->label_with_tip(__('Widget Corner Style','leorickey'), __('How rounded the chat window and message bubbles look.', 'leorickey')),array($this,'widget_corner_radius_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('theme_mode',$this->label_with_tip(__('Theme Mode','leorickey'), __('Light, Dark, or match the visitor\'s device setting automatically.', 'leorickey')),array($this,'theme_mode_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+        add_settings_field('live_preview',__('Professional Live Preview','leorickey'),array($this,'live_preview_callback'),$this->plugin_name.'-chatbox','leorickey_style_section');
+
+        // Home Screen: banner, menu labels, Help Center, Live Chat with Human.
+        add_settings_section('leorickey_home_banner_section',__('Home Screen Banner','leorickey'),null,$this->plugin_name.'-home');
+        add_settings_field('banner_image',$this->label_with_tip(__('Banner Background Image','leorickey'), __('Uploaded from your Media Library. Shown behind the banner title/description on the widget\'s Home screen.', 'leorickey')),array($this,'banner_image_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('banner_title',__('Banner Title','leorickey'),array($this,'banner_title_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('banner_description',__('Banner Description','leorickey'),array($this,'banner_description_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('banner_bg_color',__('Banner Background Color','leorickey'),array($this,'banner_bg_color_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+        add_settings_field('banner_text_color',__('Banner Text Color','leorickey'),array($this,'banner_text_color_callback'),$this->plugin_name.'-home','leorickey_home_banner_section');
+
+        add_settings_section('leorickey_home_menu_section',__('Home Menu','leorickey'),array($this,'home_menu_section_callback'),$this->plugin_name.'-home');
+        add_settings_field('help_center_enabled',__('Enable Help Center','leorickey'),array($this,'help_center_enabled_callback'),$this->plugin_name.'-home','leorickey_home_menu_section');
+        add_settings_field('help_center_menu_label',__('Help Center Menu Label','leorickey'),array($this,'help_center_menu_label_callback'),$this->plugin_name.'-home','leorickey_home_menu_section');
+        add_settings_field('live_chat_menu_label',__('Live Chat Menu Label','leorickey'),array($this,'live_chat_menu_label_callback'),$this->plugin_name.'-home','leorickey_home_menu_section');
+
+        add_settings_section('leorickey_live_chat_section',__('Live Chat with Human','leorickey'),null,$this->plugin_name.'-home');
+        add_settings_field('live_chat_enabled',__('Enable Live Chat with Human','leorickey'),array($this,'live_chat_enabled_callback'),$this->plugin_name.'-home','leorickey_live_chat_section');
+        add_settings_field('live_chat_method',$this->label_with_tip(__('Method','leorickey'), __('Where "Live Chat with Human" sends visitors. WhatsApp reuses the WhatsApp Number set in the Contact tab.', 'leorickey')),array($this,'live_chat_method_callback'),$this->plugin_name.'-home','leorickey_live_chat_section');
+        add_settings_field('messenger_username',__('Messenger Username','leorickey'),array($this,'messenger_username_callback'),$this->plugin_name.'-home','leorickey_live_chat_section');
+        add_settings_field('tawkto_url',__('Tawk.to Chat URL','leorickey'),array($this,'tawkto_url_callback'),$this->plugin_name.'-home','leorickey_live_chat_section');
+        add_settings_field('live_chat_custom_url',__('Custom URL','leorickey'),array($this,'live_chat_custom_url_callback'),$this->plugin_name.'-home','leorickey_live_chat_section');
     }
     public function api_key_callback() {
         $options=get_option('leorickey_options');
@@ -771,6 +792,10 @@ class Leorickey_Admin_Settings {
         echo '</select>';
     }
     public function live_preview_callback() {
+        $options = get_option('leorickey_options');
+        $icon_choice = $this->resolve_chatbot_icon_choice($options);
+        $custom_url = isset($options['chatbot_image']) ? $options['chatbot_image'] : '';
+        $preview_icon_url = ('custom' === $icon_choice && !empty($custom_url)) ? $custom_url : (LEORICKEY_PLUGIN_URL . 'assets/icons/' . $icon_choice . '.svg');
         ?>
         <div class="leorickey-live-preview">
             <div class="leorickey-preview-window">
@@ -783,7 +808,10 @@ class Leorickey_Admin_Settings {
                     <div class="leorickey-preview-bubble leorickey-preview-user"><?php _e('Show me open jobs', 'leorickey'); ?></div>
                 </div>
             </div>
-            <p class="description"><?php _e('Updates live as you change colors above - no need to save first.', 'leorickey'); ?></p>
+            <div class="leorickey-preview-launcher">
+                <img id="leorickey-preview-icon" src="<?php echo esc_url($preview_icon_url); ?>" alt="" />
+            </div>
+            <p class="description"><?php _e('Updates live as you change colors or the chat icon above - no need to save first.', 'leorickey'); ?></p>
         </div>
         <?php
     }
@@ -792,6 +820,95 @@ class Leorickey_Admin_Settings {
         $days = isset($options['history_retention_days']) && $options['history_retention_days'] !== '' ? (int)$options['history_retention_days'] : 180;
         printf('<input type="number" min="0" name="leorickey_options[history_retention_days]" value="%s" class="small-text" /> days',esc_attr($days));
         echo '<p class="description">'.esc_html__('How long to keep a returning user\'s conversation history so the chatbot can recognize them and continue where they left off. Set to 0 to keep forever (not recommended for privacy).','leorickey').'</p>';
+    }
+
+    // --- Home Screen: Banner ---
+    public function banner_image_callback() {
+        $options = get_option('leorickey_options');
+        $url = isset($options['banner_image']) ? $options['banner_image'] : '';
+        printf('<input type="hidden" id="banner_image" name="leorickey_options[banner_image]" value="%s" />', esc_attr($url));
+        echo '<div class="leorickey-banner-image-preview-wrap">';
+        printf('<img id="leorickey-banner-preview-img" src="%s" alt="" style="%s" />', esc_url($url), $url ? '' : 'display:none;');
+        echo '</div>';
+        echo '<p><button type="button" class="button" id="leorickey-upload-banner-btn">' . esc_html__('Upload Image', 'leorickey') . '</button> ';
+        echo '<button type="button" class="button" id="leorickey-remove-banner-btn"' . ($url ? '' : ' style="display:none;"') . '>' . esc_html__('Remove', 'leorickey') . '</button></p>';
+    }
+    public function banner_title_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['banner_title']) ? $options['banner_title'] : '';
+        printf('<input type="text" name="leorickey_options[banner_title]" value="%s" class="regular-text" placeholder="%s" />', esc_attr($value), esc_attr__('Hi there! 👋', 'leorickey'));
+    }
+    public function banner_description_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['banner_description']) ? $options['banner_description'] : '';
+        printf('<textarea name="leorickey_options[banner_description]" rows="2" class="large-text" placeholder="%s">%s</textarea>', esc_attr__('How can we help you today?', 'leorickey'), esc_textarea($value));
+    }
+    public function banner_bg_color_callback() {
+        $options = get_option('leorickey_options');
+        $color = isset($options['banner_bg_color']) && !empty($options['banner_bg_color']) ? $options['banner_bg_color'] : '#2563eb';
+        printf('<input type="text" name="leorickey_options[banner_bg_color]" value="%s" class="leorickey-color-picker" data-default-color="#2563eb" />', esc_attr($color));
+        echo '<p class="description">' . esc_html__('Shown behind the banner image (and as the full background when no image is set).', 'leorickey') . '</p>';
+    }
+    public function banner_text_color_callback() {
+        $options = get_option('leorickey_options');
+        $color = isset($options['banner_text_color']) && !empty($options['banner_text_color']) ? $options['banner_text_color'] : '#ffffff';
+        printf('<input type="text" name="leorickey_options[banner_text_color]" value="%s" class="leorickey-color-picker" data-default-color="#ffffff" />', esc_attr($color));
+    }
+
+    // --- Home Screen: Menu ---
+    public function home_menu_section_callback() {
+        echo '<p class="description">' . sprintf(
+            /* translators: %s: chatbot title configured in the Chat Widget tab */
+            esc_html__('The "Chat with %s" menu item always uses the Chatbot Title set in the Chat Widget & Appearance tab.', 'leorickey'),
+            '<em>' . esc_html__('Chatbot Name', 'leorickey') . '</em>'
+        ) . '</p>';
+    }
+    public function help_center_enabled_callback() {
+        $options = get_option('leorickey_options');
+        $enabled = !isset($options['help_center_enabled']) || $options['help_center_enabled'] === 'yes';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[help_center_enabled]" value="yes" %s />', checked($enabled, true, false));
+    }
+    public function help_center_menu_label_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['help_center_menu_label']) && !empty($options['help_center_menu_label']) ? $options['help_center_menu_label'] : __('Help Center', 'leorickey');
+        printf('<input type="text" name="leorickey_options[help_center_menu_label]" value="%s" class="regular-text" />', esc_attr($value));
+    }
+    public function live_chat_menu_label_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['live_chat_menu_label']) && !empty($options['live_chat_menu_label']) ? $options['live_chat_menu_label'] : __('Live Chat with Human', 'leorickey');
+        printf('<input type="text" name="leorickey_options[live_chat_menu_label]" value="%s" class="regular-text" />', esc_attr($value));
+    }
+
+    // --- Home Screen: Live Chat with Human ---
+    public function live_chat_enabled_callback() {
+        $options = get_option('leorickey_options');
+        $enabled = isset($options['live_chat_enabled']) && $options['live_chat_enabled'] === 'yes';
+        printf('<input type="checkbox" class="leorickey-toggle" name="leorickey_options[live_chat_enabled]" value="yes" %s />', checked($enabled, true, false));
+    }
+    public function live_chat_method_callback() {
+        $options = get_option('leorickey_options');
+        $method = isset($options['live_chat_method']) && !empty($options['live_chat_method']) ? $options['live_chat_method'] : 'whatsapp';
+        echo '<select name="leorickey_options[live_chat_method]" id="leorickey_live_chat_method">';
+        $choices = array('whatsapp' => __('WhatsApp', 'leorickey'), 'messenger' => __('Messenger', 'leorickey'), 'tawkto' => __('Tawk.to', 'leorickey'), 'custom' => __('Custom URL', 'leorickey'));
+        foreach ($choices as $value => $label) {
+            printf('<option value="%s"%s>%s</option>', esc_attr($value), selected($method, $value, false), esc_html($label));
+        }
+        echo '</select>';
+    }
+    public function messenger_username_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['messenger_username']) ? $options['messenger_username'] : '';
+        printf('<input type="text" name="leorickey_options[messenger_username]" value="%s" class="regular-text leorickey-live-chat-field" data-method="messenger" placeholder="yourpage" />', esc_attr($value));
+    }
+    public function tawkto_url_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['tawkto_url']) ? $options['tawkto_url'] : '';
+        printf('<input type="url" name="leorickey_options[tawkto_url]" value="%s" class="regular-text leorickey-live-chat-field" data-method="tawkto" placeholder="https://tawk.to/chat/xxxxxxxx/1xxxxxxxx" />', esc_attr($value));
+    }
+    public function live_chat_custom_url_callback() {
+        $options = get_option('leorickey_options');
+        $value = isset($options['live_chat_custom_url']) ? $options['live_chat_custom_url'] : '';
+        printf('<input type="url" name="leorickey_options[live_chat_custom_url]" value="%s" class="regular-text leorickey-live-chat-field" data-method="custom" placeholder="https://..." />', esc_attr($value));
     }
 
     public function phone_number_callback(){
@@ -829,23 +946,56 @@ class Leorickey_Admin_Settings {
         printf('<input type="url" id="agent_image" name="leorickey_options[agent_image]" value="%s" class="regular-text" />',isset($options['agent_image']) ? esc_attr($options['agent_image']) : '');
     }
     
-    public function chatbox_chatbot_picture_callback() {
-        $options = get_option('leorickey_options');
-        $use_demo_icon = isset($options['use_demo_chatbot_icon']) && $options['use_demo_chatbot_icon'] === 'yes';
-
-        if (!$use_demo_icon) {
-            printf('<input type="url" id="chatbot_image" name="leorickey_options[chatbot_image]" value="%s" class="regular-text" />',isset($options['chatbot_image']) ? esc_attr($options['chatbot_image']) : '');
-            echo '<p class="description">'.esc_html__('Enter the URL for your custom chatbot image.','leorickey').'</p>';
-        } else {
-            echo '<p class="description">'.esc_html__('Demo icon is in use. Uncheck "Use Demo Chatbot Icon" to enable custom image URL.','leorickey').'</p>';
+    /**
+     * Resolves which icon choice is currently in effect ('robot',
+     * 'bubble', 'assistant', 'spark', or 'custom'). Infers from the
+     * pre-redesign settings (use_demo_chatbot_icon / chatbot_image) when
+     * chatbot_icon_choice has never been saved, so existing installs
+     * show the same selection here that Leorickey_load::resolve_chatbot_icon_url()
+     * resolves on the front end - both must agree so an admin who never
+     * touches this field doesn't get a surprise change on save.
+     */
+    private function resolve_chatbot_icon_choice($options) {
+        if (isset($options['chatbot_icon_choice']) && in_array($options['chatbot_icon_choice'], array('robot', 'bubble', 'assistant', 'spark', 'custom'), true)) {
+            return $options['chatbot_icon_choice'];
         }
+        $had_demo_icon = isset($options['use_demo_chatbot_icon']) && $options['use_demo_chatbot_icon'] === 'yes';
+        return (!$had_demo_icon && !empty($options['chatbot_image'])) ? 'custom' : 'robot';
     }
 
-    public function use_demo_chatbot_icon_callback() {
+    /**
+     * Unified chat-bubble icon picker: built-in icon swatches plus a
+     * WordPress media-library upload for a custom image. Replaces the
+     * old separate "Chatbot image" URL field + "Use Demo Chatbot Icon"
+     * checkbox with a single chatbot_icon_choice value.
+     */
+    public function chatbot_icon_picker_callback() {
         $options = get_option('leorickey_options');
-        $use_demo_icon = isset($options['use_demo_chatbot_icon']) && $options['use_demo_chatbot_icon'] === 'yes' ? 'checked="checked"' : '';
-        printf('<input type="checkbox" class="leorickey-toggle" id="use_demo_chatbot_icon" name="leorickey_options[use_demo_chatbot_icon]" value="yes" %s />', $use_demo_icon);
-        echo '<p class="description">'.esc_html__('Check this box to use a predefined demo icon as the chatbot image. If checked, the custom image URL above will be ignored.','leorickey').'</p>';
+        $choice = $this->resolve_chatbot_icon_choice($options);
+        $custom_url = isset($options['chatbot_image']) ? $options['chatbot_image'] : '';
+        $builtins = array(
+            'robot'     => __('Robot', 'leorickey'),
+            'bubble'    => __('Chat Bubble', 'leorickey'),
+            'assistant' => __('Assistant', 'leorickey'),
+            'spark'     => __('Spark', 'leorickey'),
+        );
+        echo '<div class="leorickey-icon-picker">';
+        foreach ($builtins as $key => $label) {
+            $icon_url = LEORICKEY_PLUGIN_URL . 'assets/icons/' . $key . '.svg';
+            printf(
+                '<label class="leorickey-icon-swatch"><input type="radio" name="leorickey_options[chatbot_icon_choice]" value="%1$s" data-icon-url="%2$s" %3$s /><img src="%2$s" alt="" width="32" height="32" /><span>%4$s</span></label>',
+                esc_attr($key), esc_url($icon_url), checked($choice, $key, false), esc_html($label)
+            );
+        }
+        printf(
+            '<label class="leorickey-icon-swatch leorickey-icon-swatch-custom"><input type="radio" name="leorickey_options[chatbot_icon_choice]" value="custom" %1$s /><img id="leorickey-custom-icon-preview" src="%2$s" alt="" width="32" height="32" style="%3$s" /><span>%4$s</span></label>',
+            checked($choice, 'custom', false), esc_url($custom_url), $custom_url ? '' : 'display:none;', esc_html__('Custom', 'leorickey')
+        );
+        echo '</div>';
+        printf('<input type="hidden" id="chatbot_image" name="leorickey_options[chatbot_image]" value="%s" />', esc_attr($custom_url));
+        echo '<p><button type="button" class="button" id="leorickey-upload-icon-btn">' . esc_html__('Upload Custom Image', 'leorickey') . '</button> ';
+        echo '<button type="button" class="button" id="leorickey-remove-icon-btn"' . ($custom_url ? '' : ' style="display:none;"') . '>' . esc_html__('Remove', 'leorickey') . '</button></p>';
+        echo '<p class="description">' . esc_html__('Pick a built-in icon, or upload your own image to use as the floating chat bubble.', 'leorickey') . '</p>';
     }
 
     public function chatbox_main_header_title_callback(){
@@ -891,7 +1041,7 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="text" id="jobs_welcome_message" name="leorickey_options[jobs_welcome_message]" value="%s" class="regular-text" />',isset($options['jobs_welcome_message']) ? esc_attr($options['jobs_welcome_message']) : '');
     }
-    
+
     public function cv_welcome_message_callback(){
          $options=get_option('leorickey_options');
         printf('<input type="text" id="cv_welcome_message" name="leorickey_options[cv_welcome_message]" value="%s" class="regular-text" />',isset($options['cv_welcome_message']) ? esc_attr($options['cv_welcome_message']) : '');
@@ -900,7 +1050,7 @@ class Leorickey_Admin_Settings {
         $options=get_option('leorickey_options');
         printf('<input type="text" id="interview_welcome_message" name="leorickey_options[interview_welcome_message]" value="%s" class="regular-text" />',isset($options['interview_welcome_message']) ? esc_attr( $options['interview_welcome_message']) : '');
     }
-    
+
     public function chatbox_extra_fields_callback() {
         $options=get_option('leorickey_options');
         $arr_name='extra_fields';
@@ -987,7 +1137,6 @@ class Leorickey_Admin_Settings {
         $new_input['header_bg_color']=isset($input['header_bg_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['header_bg_color']) ? sanitize_text_field($input['header_bg_color']) : '#ffffff';
         $new_input['bot_bubble_bg_color']=isset($input['bot_bubble_bg_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['bot_bubble_bg_color']) ? sanitize_text_field($input['bot_bubble_bg_color']) : '#ffffff';
         $new_input['widget_corner_radius']=isset($input['widget_corner_radius']) && in_array($input['widget_corner_radius'],['sharp','rounded','very_rounded'],true) ? $input['widget_corner_radius'] : 'rounded';
-        $new_input['suggested_questions']=isset($input['suggested_questions']) ? sanitize_textarea_field($input['suggested_questions']) : '';
         $new_input['business_hours_enabled']=isset($input['business_hours_enabled']) && $input['business_hours_enabled']==='yes' ? 'yes' : 'no';
         $new_input['business_hours_start']=isset($input['business_hours_start']) && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_start']) ? $input['business_hours_start'] : '09:00';
         $new_input['business_hours_end']=isset($input['business_hours_end']) && preg_match('/^\d{2}:\d{2}$/',$input['business_hours_end']) ? $input['business_hours_end'] : '17:00';
@@ -1001,7 +1150,7 @@ class Leorickey_Admin_Settings {
         $new_input['social_links']=$this->process_social_links($input);
         $new_input['agent_image']=isset($input['agent_image']) ? esc_url_raw($input['agent_image']) : '';
         $new_input['chatbot_image']=isset($input['chatbot_image']) ? esc_url_raw($input['chatbot_image']) : '';
-        $new_input['use_demo_chatbot_icon']=isset($input['use_demo_chatbot_icon']) ? sanitize_text_field($input['use_demo_chatbot_icon']) : '';
+        $new_input['chatbot_icon_choice']=isset($input['chatbot_icon_choice']) && in_array($input['chatbot_icon_choice'], ['robot','bubble','assistant','spark','custom'], true) ? $input['chatbot_icon_choice'] : 'robot';
         $new_input['chatbox_main_header_title']=isset($input['chatbox_main_header_title']) ? sanitize_text_field($input['chatbox_main_header_title']) : '';
         $new_input['welcome_message']=isset($input['welcome_message']) ? sanitize_textarea_field($input['welcome_message']) : '';
         $new_input['welcome_message_below']=isset($input['welcome_message_below']) ? sanitize_text_field($input['welcome_message_below']) : '';
@@ -1015,7 +1164,27 @@ class Leorickey_Admin_Settings {
         $new_input['interview_welcome_message']=isset($input['interview_welcome_message']) ? sanitize_text_field($input['interview_welcome_message']) : '';
         $new_input['extra_fields']=$this->process_chatbox_extra_fields($input);
         $new_input['chat_expire']=isset($input['chat_expire']) ? absint($input['chat_expire']) : '';
-        
+        $new_input['suggested_questions']=isset($input['suggested_questions']) ? sanitize_textarea_field($input['suggested_questions']) : '';
+
+        // Home Screen: banner
+        $new_input['banner_image']=isset($input['banner_image']) ? esc_url_raw($input['banner_image']) : '';
+        $new_input['banner_title']=isset($input['banner_title']) ? sanitize_text_field($input['banner_title']) : '';
+        $new_input['banner_description']=isset($input['banner_description']) ? sanitize_textarea_field($input['banner_description']) : '';
+        $new_input['banner_bg_color']=isset($input['banner_bg_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['banner_bg_color']) ? sanitize_text_field($input['banner_bg_color']) : '#2563eb';
+        $new_input['banner_text_color']=isset($input['banner_text_color']) && preg_match('/^#[0-9a-fA-F]{6}$/',$input['banner_text_color']) ? sanitize_text_field($input['banner_text_color']) : '#ffffff';
+
+        // Home Screen: menu
+        $new_input['help_center_enabled']=isset($input['help_center_enabled']) && $input['help_center_enabled']==='yes' ? 'yes' : 'no';
+        $new_input['help_center_menu_label']=isset($input['help_center_menu_label']) ? sanitize_text_field($input['help_center_menu_label']) : '';
+        $new_input['live_chat_menu_label']=isset($input['live_chat_menu_label']) ? sanitize_text_field($input['live_chat_menu_label']) : '';
+
+        // Home Screen: Live Chat with Human
+        $new_input['live_chat_enabled']=isset($input['live_chat_enabled']) && $input['live_chat_enabled']==='yes' ? 'yes' : 'no';
+        $new_input['live_chat_method']=isset($input['live_chat_method']) && in_array($input['live_chat_method'],['whatsapp','messenger','tawkto','custom'],true) ? $input['live_chat_method'] : 'whatsapp';
+        $new_input['messenger_username']=isset($input['messenger_username']) ? sanitize_text_field($input['messenger_username']) : '';
+        $new_input['tawkto_url']=isset($input['tawkto_url']) ? esc_url_raw($input['tawkto_url']) : '';
+        $new_input['live_chat_custom_url']=isset($input['live_chat_custom_url']) ? esc_url_raw($input['live_chat_custom_url']) : '';
+
         // Add form destination email with validation
         if (isset($input['form_destination_email']) && !empty($input['form_destination_email'])) {
             $email = sanitize_email($input['form_destination_email']);

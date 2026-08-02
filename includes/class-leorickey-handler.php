@@ -138,6 +138,7 @@ class Leorickey_Handler {
         ));
         if ($result === false) {
             error_log('LEORICKEY PERSIST FAILED: could not insert into ' . $table . ' - DB error: ' . $wpdb->last_error);
+            Leorickey_Error_Logger::log('error', 'Failed to insert chat_history row: ' . $wpdb->last_error, array('table' => $table), __FILE__, __METHOD__);
         }
     }
 
@@ -353,6 +354,7 @@ class Leorickey_Handler {
         
         if(is_wp_error($response)){
             error_log('OpenAI API Error: ' . $response->get_error_message());
+            Leorickey_Error_Logger::log('error', 'OpenAI API network error: ' . $response->get_error_message(), array('model' => $this->api_model), __FILE__, __METHOD__);
             $this->last_api_debug = [
                 'status' => null,
                 'body' => null,
@@ -376,10 +378,12 @@ class Leorickey_Handler {
         $response_data=json_decode($body, true);
         if(json_last_error() !== JSON_ERROR_NONE){
             $this->last_api_debug['error'] = 'JSON decode error: ' . json_last_error_msg();
+            Leorickey_Error_Logger::log('error', 'OpenAI API returned invalid JSON', array('status' => $status_code), __FILE__, __METHOD__);
             return new WP_Error('json_decode_error','Failed to decode API response from OpenAI: '.$body);
         }
         if(!isset($response_data['choices'][0]['message']['content'])){
             $this->last_api_debug['error'] = 'Missing choices[0].message.content in response.';
+            Leorickey_Error_Logger::log('error', 'Unexpected OpenAI API response structure', array('status' => $status_code), __FILE__, __METHOD__);
             return new WP_Error('api_response_structure', 'Unexpected API response structure from OpenAI.');
         }
         return $response_data['choices'][0]['message']['content'];

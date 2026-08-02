@@ -47,7 +47,7 @@ class Leorickey_load {
         $contact_info=['phone'=>$options['phone_number'] ?? '','email'=>$options['email_address'] ?? '','whatsapp'=>$options['whatsapp_number'] ?? '','social'=>$options['social_links'] ?? []];
         $options=get_option('leorickey_options');
         $agent_image=isset($options['agent_image']) ? $options['agent_image'] : '';
-        $chatbot_image=isset($options['chatbot_image']) ? $options['chatbot_image'] : '';
+        $chatbot_image=$this->resolve_chatbot_icon_url($options);
         $chatbox_main_header_title=isset($options['chatbox_main_header_title']) ? $options['chatbox_main_header_title'] : '';
         $welcome_message=isset($options['welcome_message']) && !empty($options['welcome_message']) ? $options['welcome_message'] : "Hi! I'm your AI assistant. How can I help you today?";
         $welcome_message_below=isset($options['welcome_message_below']) ? $options['welcome_message_below'] : '';
@@ -76,6 +76,19 @@ class Leorickey_load {
         foreach($extra_fields as $key => $field){
         if(!empty($field['text']) && !empty($field['url']) && isset($field['enable']) && $field['enable'] === 'yes'){
         $filtered_extra_fields[]=array('text'=>sanitize_text_field($field['text']),'url'=>esc_url($field['url']));}}
+        $home_screen = array(
+            'banner_image'       => isset($options['banner_image']) ? $options['banner_image'] : '',
+            'banner_title'       => isset($options['banner_title']) && !empty($options['banner_title']) ? $options['banner_title'] : sprintf(__('Hi there! I\'m %s', 'leorickey'), $chatbox_main_header_title ?: __('your assistant', 'leorickey')),
+            'banner_description' => isset($options['banner_description']) ? $options['banner_description'] : '',
+            'banner_bg_color'    => isset($options['banner_bg_color']) && !empty($options['banner_bg_color']) ? $options['banner_bg_color'] : '#2563eb',
+            'banner_text_color'  => isset($options['banner_text_color']) && !empty($options['banner_text_color']) ? $options['banner_text_color'] : '#ffffff',
+        );
+        $help_center_enabled = !isset($options['help_center_enabled']) || $options['help_center_enabled'] === 'yes';
+        $help_center_menu_label = isset($options['help_center_menu_label']) && !empty($options['help_center_menu_label']) ? $options['help_center_menu_label'] : __('Help Center', 'leorickey');
+        $live_chat_menu_label = isset($options['live_chat_menu_label']) && !empty($options['live_chat_menu_label']) ? $options['live_chat_menu_label'] : __('Live Chat with Human', 'leorickey');
+        $chat_menu_label = sprintf(__('Chat with %s', 'leorickey'), $chatbox_main_header_title ?: __('AI', 'leorickey'));
+        $live_chat_url = $this->resolve_live_chat_url($options);
+
         $logged_in_user = null;
         if (function_exists('is_user_logged_in') && is_user_logged_in()) {
             $wp_user = wp_get_current_user();
@@ -99,7 +112,11 @@ class Leorickey_load {
         'business_hours_enabled'=>(isset($options['business_hours_enabled']) && $options['business_hours_enabled']==='yes'),
         'offline_message'=>$offline_message,
         'feature_flags'=>['chat'=>$chat_with_ai_enabled,'jobs'=>$find_jobs_enabled,'cv'=>$cv_analysis_enabled,'interview'=>$interview_enabled],
-        'i18n'=>['chatbox_default_title'=>$chatbox_main_header_title,'online_status'=>$online_status,'chat_with_ai'=>$chat_with_ai,'find_jobs'=>$find_jobs,'cv_analysis'=>$cv_analysis,'interview_with_ai'=>$interview_with_ai,'chat_welcome_message'=>$chat_welcome_message,'jobs_welcome_message'=>$jobs_welcome_message,'cv_welcome_message'=>$cv_welcome_message,'interview_welcome_message'=>$interview_welcome_message,'type_a_message'=>__('Type a message...','leorickey'),'job_search_placeholder'=>__('Type your desired profession...','leorickey'),'upload_cv'=>__('Upload your CV ( PDF or DOCX )','leorickey'),'extra_fields'=>$filtered_extra_fields,'chat_expire'=>$expire]));
+        'home_screen'=>$home_screen,
+        'help_center_enabled'=>$help_center_enabled,
+        'live_chat_enabled'=>(isset($options['live_chat_enabled']) && $options['live_chat_enabled']==='yes'),
+        'live_chat_url'=>$live_chat_url,
+        'i18n'=>['chatbox_default_title'=>$chatbox_main_header_title,'online_status'=>$online_status,'chat_with_ai'=>$chat_with_ai,'find_jobs'=>$find_jobs,'cv_analysis'=>$cv_analysis,'interview_with_ai'=>$interview_with_ai,'chat_welcome_message'=>$chat_welcome_message,'jobs_welcome_message'=>$jobs_welcome_message,'cv_welcome_message'=>$cv_welcome_message,'interview_welcome_message'=>$interview_welcome_message,'type_a_message'=>__('Type a message...','leorickey'),'job_search_placeholder'=>__('Type your desired profession...','leorickey'),'upload_cv'=>__('Upload your CV ( PDF or DOCX )','leorickey'),'extra_fields'=>$filtered_extra_fields,'chat_expire'=>$expire,'chat_menu_label'=>$chat_menu_label,'help_center_menu_label'=>$help_center_menu_label,'live_chat_menu_label'=>$live_chat_menu_label,'help_search_placeholder'=>__('Search articles...','leorickey'),'help_no_results'=>__('No articles found.','leorickey'),'help_no_articles'=>__('No help articles have been published yet.','leorickey'),'back'=>__('Back','leorickey'),'home_nav'=>__('Home','leorickey'),'chat_nav'=>__('Chat','leorickey')]));
     }
     public function add_chatbot_html(){
         echo '<div id="leorickey-chatbot-container"></div>';
@@ -129,5 +146,63 @@ class Leorickey_load {
         $start_minutes = $sh * 60 + $sm;
         $end_minutes = $eh * 60 + $em;
         return $current_minutes >= $start_minutes && $current_minutes <= $end_minutes;
+    }
+
+    /**
+     * Resolves the "Live Chat with Human" destination URL from the admin's
+     * chosen method, or '' if disabled/misconfigured (frontend hides the
+     * menu item in that case). WhatsApp reuses the existing WhatsApp
+     * Number contact field instead of a duplicate one. Tawk.to and
+     * Messenger resolve to a plain link (not an embedded script), so a
+     * click always just opens a trusted external page - no third-party
+     * JS is ever injected into the site.
+     */
+    private function resolve_live_chat_url($options) {
+        if (empty($options['live_chat_enabled']) || $options['live_chat_enabled'] !== 'yes') {
+            return '';
+        }
+        $method = isset($options['live_chat_method']) ? $options['live_chat_method'] : 'whatsapp';
+        switch ($method) {
+            case 'whatsapp':
+                $number = isset($options['whatsapp_number']) ? preg_replace('/[^0-9]/', '', $options['whatsapp_number']) : '';
+                return $number ? 'https://wa.me/' . $number : '';
+            case 'messenger':
+                $username = isset($options['messenger_username']) ? sanitize_text_field($options['messenger_username']) : '';
+                return $username ? 'https://m.me/' . rawurlencode($username) : '';
+            case 'tawkto':
+                return !empty($options['tawkto_url']) ? esc_url_raw($options['tawkto_url']) : '';
+            case 'custom':
+                return !empty($options['live_chat_custom_url']) ? esc_url_raw($options['live_chat_custom_url']) : '';
+        }
+        return '';
+    }
+
+    /**
+     * Resolves the effective chat-bubble icon URL: one of the plugin's
+     * built-in icons, or the admin's uploaded custom image. Falls back to
+     * inferring from the pre-redesign settings (use_demo_chatbot_icon /
+     * chatbot_image) whenever chatbot_icon_choice has never been saved,
+     * so sites that configured an icon before this redesign keep seeing
+     * what they had instead of it silently changing or breaking.
+     */
+    private function resolve_chatbot_icon_url($options) {
+        $builtins = array(
+            'robot'     => 'robot.svg',
+            'bubble'    => 'bubble.svg',
+            'assistant' => 'assistant.svg',
+            'spark'     => 'spark.svg',
+        );
+        $choice = (isset($options['chatbot_icon_choice']) && (isset($builtins[$options['chatbot_icon_choice']]) || $options['chatbot_icon_choice'] === 'custom'))
+            ? $options['chatbot_icon_choice']
+            : '';
+        if ('' === $choice) {
+            $had_demo_icon = isset($options['use_demo_chatbot_icon']) && $options['use_demo_chatbot_icon'] === 'yes';
+            $choice = (!$had_demo_icon && !empty($options['chatbot_image'])) ? 'custom' : 'robot';
+        }
+        if ('custom' === $choice && !empty($options['chatbot_image'])) {
+            return $options['chatbot_image'];
+        }
+        $file = isset($builtins[$choice]) ? $builtins[$choice] : $builtins['robot'];
+        return LEORICKEY_PLUGIN_URL . 'assets/icons/' . $file;
     }
 }

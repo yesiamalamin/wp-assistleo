@@ -4,7 +4,7 @@ Tags: chatbot, ai, openai, career, resume
 Requires at least: 6.5
 Tested up to: 7.0
 Requires PHP: 8.0
-Stable tag: 1.12.0
+Stable tag: 1.13.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -31,6 +31,10 @@ WP AssistLEO adds an AI-powered chat widget to your WordPress site, backed by th
 * **Rate limiting** - a configurable per-visitor request limit protects your OpenAI usage from abuse.
 * **Custom SMTP** - a dedicated SMTP settings page (with a test-email tool) used for all outgoing plugin email.
 * **Visitor list** - view and export (CSV) everyone who has shared their contact details with the assistant.
+* **Error Logs** - a dedicated admin page for reviewing plugin-specific errors (API failures, database write failures, unhandled exceptions), with severity/keyword filtering, a Clear Logs action, and CSV download. Entries are rotated automatically after 30 days. Never records API keys or visitor-identifying content.
+* **Home Screen** - opening the widget now shows a customizable landing page first: an uploadable banner image with editable title/description/colors, and a menu of "Chat with (your chatbot name)", Help Center, and Live Chat with Human. A bottom navigation bar (Home / Chat) switches between the landing page and the existing AI conversation.
+* **Help Center** - a self-service knowledge base managed like any WordPress content (its own Categories and Articles screens): unlimited categories and articles, drag-free ordering fields, per-category and per-article enable/disable, and a searchable accordion view in the widget.
+* **Live Chat with Human** - optionally add a menu item that opens a direct chat link (WhatsApp, Messenger, Tawk.to, or a custom URL) - separate from the existing in-conversation "Talk to a human" handoff.
 
 An OpenAI API key is required. You provide your own key and choose the model (default: gpt-4o-mini) under the plugin's AI Settings tab; usage is billed by OpenAI to your account.
 
@@ -40,7 +44,7 @@ An OpenAI API key is required. You provide your own key and choose the model (de
 2. Activate the plugin through the "Plugins" screen in WordPress.
 3. Go to the new "WP AssistLEO" menu item in your WordPress admin.
 4. Under the "AI Settings" tab, enter your OpenAI API key. The chat widget will not respond until a key is configured.
-5. Optionally configure the Chat Widget, Appearance, Integrations (contact info, business hours), Forms, and Training tabs to match your site.
+5. Optionally configure the Chat Widget, Appearance, Home Screen (banner, menu, Help Center, Live Chat), Integrations (contact info, business hours), Forms, and Training tabs to match your site.
 
 == Frequently Asked Questions ==
 
@@ -82,10 +86,16 @@ Yes - for form submissions handled through the chat, "talk to a human" requests,
 
 == Changelog ==
 
+= 1.13.0 =
+* Added a backend Error Logs page (AI Settings menu) for reviewing plugin-specific errors, with filtering, searching, clearing, and CSV download. Old entries are rotated automatically.
+* Added a customizable Home Screen landing page (banner + menu) shown when the widget opens, with a Home/Chat bottom navigation bar. The existing AI chat is unchanged and opens from the "Chat with ..." menu item or the Chat tab.
+* Added a Help Center: manage categories and articles from new admin screens, with ordering and enable/disable controls; visitors get a searchable accordion view in the widget.
+* Added optional "Live Chat with Human" menu item (WhatsApp, Messenger, Tawk.to, or a custom URL), configurable in the new Home Screen settings tab.
+
 = 1.12.0 =
-* Current release.
+* Prior release.
 
 == Upgrade Notice ==
 
-= 1.12.0 =
-Current release.
+= 1.13.0 =
+Adds an Error Logs admin page. No breaking changes.

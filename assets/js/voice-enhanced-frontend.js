@@ -7,7 +7,21 @@ jQuery(document).ready(function ($) {
     var messages = [];
     var HISTORY_KEY = "leorickey_conversation";
     var USER_INFO_KEY = "leorickey_user_info";
-    var hasOpenedOnce = false;
+    var everOpened = false;
+    var currentScreen = "home";
+    var chatInitialized = false;
+    var helpCenterData = null;
+    var helpCenterSearchTimer = null;
+
+    // Inline SVG glyphs (currentColor, so they inherit each button's own
+    // color/hover/dark-mode styling automatically) - avoids depending on
+    // the Font Awesome stylesheet finishing its download before these
+    // core widget controls have an icon to show.
+    var ICON_MIC = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="9" y="2" width="6" height="12" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="12" y1="18" x2="12" y2="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><line x1="8" y1="22" x2="16" y2="22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var ICON_STOP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>';
+    var ICON_PAPERCLIP = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M17 7.5 8.5 16a3 3 0 1 0 4.24 4.24l8-8a5 5 0 1 0-7.07-7.07l-8.49 8.49" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    var ICON_VOLUME_LOW = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 9v6h4l5 4V5L8 9H4Z" fill="currentColor"/><path d="M16.5 9.5a3.5 3.5 0 0 1 0 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    var ICON_SPINNER = '<svg class="leorickey-spin-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3" stroke-opacity=".25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 
     var supportsVoice = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
     var mediaRecorder = null;
@@ -75,6 +89,10 @@ jQuery(document).ready(function ($) {
         }
     }
 
+    function escapeHtml(str) {
+        return $("<div>").text(str == null ? "" : String(str)).html();
+    }
+
     // --- Bot response formatting (bold / bullet / numbered lists -> HTML) ---
 
     function formatBotResponse(text) {
@@ -113,7 +131,7 @@ jQuery(document).ready(function ($) {
 
         var playButtonHtml = "";
         if (role === "bot" && supportsVoice) {
-            playButtonHtml = '<button class="play-voice-btn" data-text="' + encodeURIComponent(rawText) + '" title="Play Voice"><i class="fa-solid fa-volume-low"></i></button>';
+            playButtonHtml = '<button class="play-voice-btn" data-text="' + encodeURIComponent(rawText) + '" title="Play Voice">' + ICON_VOLUME_LOW + '</button>';
         }
         var feedbackHtml = (role === "bot") ? '<span class="leorickey-feedback"><button class="feedback-btn feedback-up" data-excerpt="' + encodeURIComponent(rawText.substring(0, 200)) + '" title="Helpful">\uD83D\uDC4D</button><button class="feedback-btn feedback-down" data-excerpt="' + encodeURIComponent(rawText.substring(0, 200)) + '" title="Not helpful">\uD83D\uDC4E</button></span>' : "";
 
@@ -397,7 +415,7 @@ jQuery(document).ready(function ($) {
         isRecording = true;
 
         var $micBtn = $("#voice-record-btn");
-        $micBtn.addClass("recording").html('<i class="fa-solid fa-stop"></i>').attr("title", "Stop Recording");
+        $micBtn.addClass("recording").html(ICON_STOP).attr("title", "Stop Recording");
         $(".input-area").addClass("recording");
         $(".send-btn").hide();
 
@@ -414,7 +432,7 @@ jQuery(document).ready(function ($) {
         if (recordingAutoStopTimer) { clearTimeout(recordingAutoStopTimer); recordingAutoStopTimer = null; }
 
         var $micBtn = $("#voice-record-btn");
-        $micBtn.removeClass("recording").html('<i class="fa-solid fa-microphone"></i>').attr("title", "Voice Input");
+        $micBtn.removeClass("recording").html(ICON_MIC).attr("title", "Voice Input");
         $(".input-area").removeClass("recording");
         $(".send-btn").show();
         $("#leorickey-user-input").attr("placeholder", "Processing voice...").prop("disabled", true);
@@ -513,9 +531,9 @@ jQuery(document).ready(function ($) {
     }
 
     function buildFooterHtml() {
-        var micButton = supportsVoice ? '<button class="voice-btn" id="voice-record-btn" title="Voice Input"><i class="fa-solid fa-microphone"></i></button>' : "";
+        var micButton = supportsVoice ? '<button class="voice-btn" id="voice-record-btn" title="Voice Input">' + ICON_MIC + '</button>' : "";
         var flags = params.feature_flags || { cv: true };
-        var attachButton = flags.cv ? '<button class="attach-btn" id="leorickey-attach-btn" title="Attach CV (PDF or DOCX)"><i class="fa-solid fa-paperclip"></i></button><input type="file" id="cv-file-input" accept=".pdf,.docx" style="display:none;">' : "";
+        var attachButton = flags.cv ? '<button class="attach-btn" id="leorickey-attach-btn" title="Attach CV (PDF or DOCX)">' + ICON_PAPERCLIP + '</button><input type="file" id="cv-file-input" accept=".pdf,.docx" style="display:none;">' : "";
         return '<div class="input-area">'
             + attachButton
             + '<input type="text" id="leorickey-user-input" placeholder="' + params.i18n.type_a_message + '" autocomplete="off">'
@@ -553,14 +571,26 @@ jQuery(document).ready(function ($) {
         });
     }
 
-    function openWidget() {
-        $(".leorickey-launcher .icon-open").hide();
-        $(".leorickey-launcher .icon-close").show();
-        $(".leorickey-chat-window").addClass("open");
-        $(".leorickey-docked-bar").hide();
+    // --- Home / Chat / Help Center screens (bottom nav switches between
+    // Home and Chat; Help Center is reached from the Home menu) ---
 
-        if (hasOpenedOnce) { return; }
-        hasOpenedOnce = true;
+    function showScreen(name) {
+        currentScreen = name;
+        $(".leorickey-screen").removeClass("active");
+        $(".leorickey-screen-" + name).addClass("active");
+        $(".leorickey-bottom-nav .leorickey-nav-btn").removeClass("active");
+        $('.leorickey-bottom-nav .leorickey-nav-btn[data-screen="' + name + '"]').addClass("active");
+        if (name === "chat") { initChatScreen(); }
+        if (name === "help") { initHelpScreen(); }
+    }
+
+    // Conversation start is now lazy - it only runs the first time the
+    // Chat screen actually becomes active (bottom nav, the Home menu's
+    // "Chat with ..." item, or the docked mini bar), not on every widget
+    // open, since opening the widget now lands on the Home screen first.
+    function initChatScreen() {
+        if (chatInitialized) { return; }
+        chatInitialized = true;
 
         $(".leorickey-chat-footer").html(buildFooterHtml());
 
@@ -601,11 +631,140 @@ jQuery(document).ready(function ($) {
         }
     }
 
+    function initHelpScreen() {
+        if (helpCenterData) {
+            renderHelpCenter(helpCenterData);
+            return;
+        }
+        $.ajax({
+            url: params.ajax_url,
+            type: "POST",
+            data: { action: "leorickey_get_help_center", nonce: params.nonce },
+            success: function (response) {
+                helpCenterData = (response.success && response.data.categories) ? response.data.categories : [];
+                renderHelpCenter(helpCenterData);
+            },
+            error: function () {
+                $(".leorickey-help-body").html('<p class="leorickey-help-empty">' + escapeHtml(params.i18n.help_no_articles) + "</p>");
+            }
+        });
+    }
+
+    function buildHelpArticleHtml(article) {
+        return '<div class="leorickey-help-article">'
+            + '<button type="button" class="leorickey-help-article-toggle">' + escapeHtml(article.title) + "</button>"
+            + '<div class="leorickey-help-article-content">' + article.content + "</div>"
+            + "</div>";
+    }
+
+    function renderHelpCenter(categories) {
+        var $body = $(".leorickey-help-body");
+        if (!categories || categories.length === 0) {
+            $body.html('<p class="leorickey-help-empty">' + escapeHtml(params.i18n.help_no_articles) + "</p>");
+            return;
+        }
+        var html = "";
+        categories.forEach(function (cat) {
+            html += '<div class="leorickey-help-category">'
+                + '<button type="button" class="leorickey-help-cat-toggle">' + escapeHtml(cat.name) + ' <span class="leorickey-help-count">(' + cat.articles.length + ")</span></button>"
+                + '<div class="leorickey-help-articles">'
+                + cat.articles.map(buildHelpArticleHtml).join("")
+                + "</div></div>";
+        });
+        $body.html(html);
+    }
+
+    function renderHelpSearchResults(articles) {
+        var $body = $(".leorickey-help-body");
+        if (!articles || articles.length === 0) {
+            $body.html('<p class="leorickey-help-empty">' + escapeHtml(params.i18n.help_no_results) + "</p>");
+            return;
+        }
+        $body.html(articles.map(buildHelpArticleHtml).join(""));
+    }
+
+    function searchHelpArticles(query) {
+        $.ajax({
+            url: params.ajax_url,
+            type: "POST",
+            data: { action: "leorickey_search_help_articles", nonce: params.nonce, query: query },
+            success: function (response) {
+                renderHelpSearchResults(response.success ? response.data.articles : []);
+            }
+        });
+    }
+
+    function openWidget(targetScreen) {
+        $(".leorickey-launcher .icon-open").hide();
+        $(".leorickey-launcher .icon-close").show();
+        $(".leorickey-chat-window").addClass("open");
+        $(".leorickey-docked-bar").hide();
+
+        if (targetScreen) {
+            showScreen(targetScreen);
+        } else if (!everOpened) {
+            showScreen("home");
+        }
+        everOpened = true;
+    }
+
     function closeWidget() {
         $(".leorickey-launcher .icon-open").show();
         $(".leorickey-launcher .icon-close").hide();
         $(".leorickey-chat-window").removeClass("open");
         $(".leorickey-docked-bar").css("display", "flex");
+    }
+
+    // --- Home screen (banner + 3-item menu), Help Center shell, bottom nav ---
+
+    function buildHomeScreenHtml() {
+        var home = params.home_screen || {};
+        var bgStyle = "background-color:" + (home.banner_bg_color || "#2563eb") + ";color:" + (home.banner_text_color || "#ffffff") + ";";
+        var bannerImgHtml = home.banner_image ? '<img class="leorickey-home-banner-img" src="' + home.banner_image + '" alt="">' : "";
+
+        var menuHtml = '<button type="button" class="leorickey-home-menu-item leorickey-home-menu-chat">'
+            + '<span class="leorickey-home-menu-text">' + escapeHtml(params.i18n.chat_menu_label) + '</span>'
+            + '<span class="leorickey-home-menu-chevron">&#8250;</span></button>';
+        if (params.help_center_enabled) {
+            menuHtml += '<button type="button" class="leorickey-home-menu-item leorickey-home-menu-help">'
+                + '<span class="leorickey-home-menu-text">' + escapeHtml(params.i18n.help_center_menu_label) + '</span>'
+                + '<span class="leorickey-home-menu-chevron">&#8250;</span></button>';
+        }
+        if (params.live_chat_enabled && params.live_chat_url) {
+            menuHtml += '<button type="button" class="leorickey-home-menu-item leorickey-home-menu-livechat">'
+                + '<span class="leorickey-home-menu-text">' + escapeHtml(params.i18n.live_chat_menu_label) + '</span>'
+                + '<span class="leorickey-home-menu-chevron">&#8250;</span></button>';
+        }
+
+        return '<div class="leorickey-screen leorickey-screen-home active">'
+            + '<div class="leorickey-home-banner" style="' + bgStyle + '">' + bannerImgHtml
+            + '<div class="leorickey-home-banner-overlay">'
+            + '<h2 class="leorickey-home-banner-title">' + escapeHtml(home.banner_title) + '</h2>'
+            + (home.banner_description ? '<p class="leorickey-home-banner-desc">' + escapeHtml(home.banner_description) + '</p>' : '')
+            + '</div></div>'
+            + '<div class="leorickey-home-menu">' + menuHtml + '</div>'
+            + '</div>';
+    }
+
+    function buildHelpScreenHtml() {
+        return '<div class="leorickey-screen leorickey-screen-help">'
+            + '<div class="leorickey-help-header">'
+            + '<button type="button" class="leorickey-help-back" aria-label="' + escapeHtml(params.i18n.back) + '">&#8592;</button>'
+            + '<span class="leorickey-help-title">' + escapeHtml(params.i18n.help_center_menu_label) + '</span>'
+            + '<button type="button" class="close-btn" aria-label="Close">&times;</button>'
+            + '</div>'
+            + '<div class="leorickey-help-search"><input type="search" id="leorickey-help-search-input" placeholder="' + escapeHtml(params.i18n.help_search_placeholder) + '" autocomplete="off"></div>'
+            + '<div class="leorickey-help-body"></div>'
+            + '</div>';
+    }
+
+    function buildBottomNavHtml() {
+        var ICON_HOME = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 11.5 12 4l8 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 10v9a1 1 0 0 0 1 1h3v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5h3a1 1 0 0 0 1-1v-9" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+        var ICON_CHAT = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 5h16v11H8l-4 4V5Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+        return '<div class="leorickey-bottom-nav">'
+            + '<button type="button" class="leorickey-nav-btn active" data-screen="home">' + ICON_HOME + '<span>' + escapeHtml(params.i18n.home_nav) + '</span></button>'
+            + '<button type="button" class="leorickey-nav-btn" data-screen="chat">' + ICON_CHAT + '<span>' + escapeHtml(params.i18n.chat_nav) + '</span></button>'
+            + '</div>';
     }
 
     // --- Build the widget shell and wire up all event handlers ---
@@ -620,9 +779,16 @@ jQuery(document).ready(function ($) {
         + '<span class="icon-close">&times;</span>'
         + '</div>'
         + '<div class="leorickey-chat-window">'
+        + '<div class="leorickey-screens">'
+        + buildHomeScreenHtml()
+        + '<div class="leorickey-screen leorickey-screen-chat">'
         + buildHeaderHtml()
         + '<div class="leorickey-chat-body"></div>'
         + '<div class="leorickey-chat-footer"></div>'
+        + '</div>'
+        + buildHelpScreenHtml()
+        + '</div>'
+        + buildBottomNavHtml()
         + '</div>'
     );
 
@@ -631,7 +797,7 @@ jQuery(document).ready(function ($) {
     if (wantsDark) { $(".leorickey-chat-window").addClass("leorickey-dark"); }
 
     function openWidgetWithMessage(text) {
-        openWidget();
+        openWidget("chat");
         setTimeout(function () { sendMessage(text); }, 350); // let the widget/footer finish rendering first
     }
 
@@ -654,6 +820,29 @@ jQuery(document).ready(function ($) {
     });
 
     $container.on("click", ".close-btn", closeWidget);
+
+    $container.on("click", ".leorickey-nav-btn", function () { showScreen($(this).data("screen")); });
+    $container.on("click", ".leorickey-home-menu-chat", function () { showScreen("chat"); });
+    $container.on("click", ".leorickey-home-menu-help", function () { showScreen("help"); });
+    $container.on("click", ".leorickey-home-menu-livechat", function () {
+        if (params.live_chat_url) { window.open(params.live_chat_url, "_blank", "noopener"); }
+    });
+    $container.on("click", ".leorickey-help-back", function () { showScreen("home"); });
+    $container.on("click", ".leorickey-help-cat-toggle", function () {
+        $(this).closest(".leorickey-help-category").toggleClass("is-open");
+    });
+    $container.on("click", ".leorickey-help-article-toggle", function () {
+        $(this).closest(".leorickey-help-article").toggleClass("is-open");
+    });
+    $container.on("input", "#leorickey-help-search-input", function () {
+        var query = $(this).val().trim();
+        if (helpCenterSearchTimer) { clearTimeout(helpCenterSearchTimer); }
+        if (!query) {
+            renderHelpCenter(helpCenterData || []);
+            return;
+        }
+        helpCenterSearchTimer = setTimeout(function () { searchHelpArticles(query); }, 300);
+    });
 
     $container.on("click", ".send-btn", function () { sendMessage(); });
 
@@ -724,7 +913,7 @@ jQuery(document).ready(function ($) {
         var $btn = $(this);
         var text = decodeURIComponent($btn.data("text"));
         var originalHtml = $btn.html();
-        $btn.html('<i class="fa-solid fa-spinner fa-spin"></i>').prop("disabled", true);
+        $btn.html(ICON_SPINNER).prop("disabled", true);
         playTextAsVoice(text);
         setTimeout(function () { $btn.html(originalHtml); $btn.prop("disabled", false); }, 2000);
     });

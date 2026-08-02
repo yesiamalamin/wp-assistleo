@@ -40,6 +40,95 @@ jQuery(document).ready(function ($) {
     $(document).on("change input", "[data-preview]", updateLivePreview);
     updateLivePreview();
 
+    // --- Chatbot icon picker (built-in swatches + custom image upload) ---
+
+    function markSelectedIconSwatch() {
+        $(".leorickey-icon-swatch").each(function () {
+            var $swatch = $(this);
+            $swatch.toggleClass("is-selected", $swatch.find('input[type="radio"]').is(":checked"));
+        });
+    }
+    markSelectedIconSwatch();
+
+    $(document).on("change", '.leorickey-icon-swatch input[type="radio"]', function () {
+        markSelectedIconSwatch();
+        var $previewIcon = $("#leorickey-preview-icon");
+        if (!$previewIcon.length) { return; }
+        if ($(this).val() === "custom") {
+            var customUrl = $("#chatbot_image").val();
+            if (customUrl) { $previewIcon.attr("src", customUrl); }
+        } else {
+            var iconUrl = $(this).data("icon-url");
+            if (iconUrl) { $previewIcon.attr("src", iconUrl); }
+        }
+    });
+
+    $(document).on("click", "#leorickey-upload-icon-btn", function (e) {
+        e.preventDefault();
+        if (typeof wp === "undefined" || !wp.media) { return; }
+        var frame = wp.media({
+            title: "Select Chatbot Icon",
+            button: { text: "Use this image" },
+            multiple: false,
+            library: { type: "image" }
+        });
+        frame.on("select", function () {
+            var attachment = frame.state().get("selection").first().toJSON();
+            $("#chatbot_image").val(attachment.url);
+            $("#leorickey-custom-icon-preview").attr("src", attachment.url).show();
+            $("#leorickey-remove-icon-btn").show();
+            $('.leorickey-icon-swatch-custom input[type="radio"]').prop("checked", true).trigger("change");
+        });
+        frame.open();
+    });
+
+    $(document).on("click", "#leorickey-remove-icon-btn", function (e) {
+        e.preventDefault();
+        $("#chatbot_image").val("");
+        $("#leorickey-custom-icon-preview").attr("src", "").hide();
+        $(this).hide();
+    });
+
+    // --- Home Screen: banner image uploader ---
+
+    $(document).on("click", "#leorickey-upload-banner-btn", function (e) {
+        e.preventDefault();
+        if (typeof wp === "undefined" || !wp.media) { return; }
+        var frame = wp.media({
+            title: "Select Banner Image",
+            button: { text: "Use this image" },
+            multiple: false,
+            library: { type: "image" }
+        });
+        frame.on("select", function () {
+            var attachment = frame.state().get("selection").first().toJSON();
+            $("#banner_image").val(attachment.url);
+            $("#leorickey-banner-preview-img").attr("src", attachment.url).show();
+            $("#leorickey-remove-banner-btn").show();
+        });
+        frame.open();
+    });
+
+    $(document).on("click", "#leorickey-remove-banner-btn", function (e) {
+        e.preventDefault();
+        $("#banner_image").val("");
+        $("#leorickey-banner-preview-img").attr("src", "").hide();
+        $(this).hide();
+    });
+
+    // --- Home Screen: Live Chat method fields (show only the one in use) ---
+
+    function updateLiveChatFieldVisibility() {
+        var method = $("#leorickey_live_chat_method").val();
+        $(".leorickey-live-chat-field").each(function () {
+            $(this).closest("tr").toggle($(this).data("method") === method);
+        });
+    }
+    if ($("#leorickey_live_chat_method").length) {
+        updateLiveChatFieldVisibility();
+        $(document).on("change", "#leorickey_live_chat_method", updateLiveChatFieldVisibility);
+    }
+
     // --- Training tab ---
     // --- Training tab ---
     $(document).on("click", "#leorickey-train-url-btn", function () {

@@ -148,6 +148,7 @@ class Leorickey_Ajax_Handler {
             }
         } catch (\Throwable $e) {
             error_log('LEORICKEY EXCEPTION: ' . $e->getMessage());
+            Leorickey_Error_Logger::log('error', 'Chat handler exception: ' . $e->getMessage(), array('mode' => $mode), __FILE__, __METHOD__);
             $debug = (isset($handler) && defined('WP_DEBUG') && WP_DEBUG) ? $handler->get_last_api_debug() : null;
             wp_send_json_error(array('message' => 'Server error: ' . $e->getMessage(), 'debug' => $debug));
         }
@@ -225,6 +226,7 @@ class Leorickey_Ajax_Handler {
             wp_send_json_success(['message'=>'CV analyzed successfully','data'=>$analysis,'session_id'=>$handler->get_session_id()]);
         } catch (\Throwable $e) {
             error_log('LEORICKEY CV ANALYSIS EXCEPTION: ' . $e->getMessage());
+            Leorickey_Error_Logger::log('error', 'CV analysis exception: ' . $e->getMessage(), array(), __FILE__, __METHOD__);
             wp_send_json_error(array('message' => 'Server error while analyzing CV: ' . $e->getMessage()));
         }
     }

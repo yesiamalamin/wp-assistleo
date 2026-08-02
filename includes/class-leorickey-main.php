@@ -22,6 +22,8 @@ class Leorickey_Main {
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-user-list.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-form-scanner.php';
         require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-form-emailer.php';
+        require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-error-logger.php';
+        require_once LEORICKEY_PLUGIN_DIR.'includes/class-leorickey-help-center.php';
     }
     private function define_admin_hooks() {
         $plugin_admin = new Leorickey_Admin_Settings($this->get_plugin_name(), $this->get_version());
@@ -45,6 +47,12 @@ class Leorickey_Main {
         
         // Initialize Form classes
         new Leorickey_Form_Scanner();
+
+        // Initialize the Error Logs admin page + logger
+        new Leorickey_Error_Logger();
+
+        // Initialize the Help Center (CPT + taxonomy + its own AJAX)
+        new Leorickey_Help_Center();
     }
     private function define_public_hooks() {
         $plugin_public = new Leorickey_load($this->get_plugin_name(),$this->get_version());

@@ -514,3 +514,46 @@
 .leorickey-preview-window.is-dark .leorickey-preview-title { color: #f3f4f6; }
 .leorickey-preview-window.is-dark .leorickey-preview-body { background: #17181b; }
 .leorickey-preview-window.is-dark .leorickey-preview-bubble.leorickey-preview-bot { background: #26282c; color: #e5e7eb; border-color: #33353a; }
+
+/* ===== Chatbot icon picker ===== */
+.leorickey-icon-picker { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.leorickey-icon-swatch {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 2px solid #eceef1;
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 12px;
+    color: #4b5563;
+    background: #fff;
+    transition: border-color .15s ease, background-color .15s ease;
+}
+.leorickey-icon-swatch input[type="radio"] { margin: 0 0 2px 0; }
+.leorickey-icon-swatch img { width: 32px; height: 32px; object-fit: contain; }
+.leorickey-icon-swatch.is-selected { border-color: #2563eb; background: #eff6ff; }
+.leorickey-icon-swatch-custom img { border-radius: 6px; }
+
+/* ===== Home Screen banner image uploader ===== */
+.leorickey-banner-image-preview-wrap { margin-bottom: 8px; }
+.leorickey-banner-image-preview-wrap img#leorickey-banner-preview-img {
+    max-width: 320px;
+    max-height: 140px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid #eceef1;
+    display: block;
+}
+
+.leorickey-preview-launcher {
+    width: 56px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 14px;
+    filter: drop-shadow(0 3px 8px rgba(0,0,0,.2));
+}
+.leorickey-preview-launcher img { width: 48px; height: 48px; object-fit: contain; }

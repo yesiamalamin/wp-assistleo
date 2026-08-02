@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WP AssistLEO
  * Description: An all-in-one AI career support solution! WP AssistLEO brings smart job search, resume analysis, chatbot, mock interviews, and personalized job recommendations to your WordPress site. Empower your users with a smart career assistant in just one click!
- * Version: 1.12.0
+ * Version: 1.13.0
  * Requires at least: 6.5
  * Requires PHP: 8.0
  * Tested up to: 7.0
@@ -13,7 +13,7 @@
  * Domain Path: /languages
  */
 if(!defined('WPINC')){die;}
-define('LEORICKEY_VERSION','1.12.0');
+define('LEORICKEY_VERSION','1.13.0');
 define('LEORICKEY_PLUGIN_NAME','leorickey-ai');
 define('LEORICKEY_PLUGIN_DIR',plugin_dir_path(__FILE__));
 define('LEORICKEY_PLUGIN_URL',plugin_dir_url(__FILE__));
